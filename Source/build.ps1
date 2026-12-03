@@ -1,4 +1,4 @@
-﻿# Builds Metadata.icons.exe into the folder above Source: first the launcher (DeviceMetadataWizardFix.exe,
+﻿# Builds Metadata.icons.exe into ..\release\unsigned (or ..\release\signed\<version> with -Sign): first the launcher (DeviceMetadataWizardFix.exe,
 # which the fix puts in the wizard's folder), then the app with the launcher embedded.
 # Needs a C# compiler (Roslyn's csc.exe; set $env:CSC, or the portable one in %USERPROFILE%\wcu-tools is used)
 # and the .NET Framework 4.8 reference assemblies (NuGet package Microsoft.NETFramework.ReferenceAssemblies.net48).
@@ -36,7 +36,10 @@ $launcher = Join-Path $PSScriptRoot 'obj\launcher.exe'
 Invoke-Csc ($common + @("/out:$launcher", "/reference:$ref\System.Windows.Forms.dll", "/reference:$ref\System.Drawing.dll") + (Get-ChildItem Launcher\*.cs).FullName)
 if ($Sign) { Set-Signature $launcher }  # signed before it's embedded, so the copy the fix installs is signed too
 
-$out = Join-Path (Split-Path $PSScriptRoot -Parent) 'Metadata.icons.exe'
+$version = ([regex]::Match((Get-Content App\AssemblyInfo.cs -Raw), 'AssemblyVersion\("(\d+\.\d+)').Groups[1].Value)
+$rel = Join-Path (Split-Path $PSScriptRoot -Parent) $(if ($Sign) { "release\signed\$version" } else { 'release\unsigned' })
+New-Item -ItemType Directory -Force $rel | Out-Null
+$out = Join-Path $rel 'Metadata.icons.exe'
 $wpf = 'PresentationFramework', 'PresentationCore', 'WindowsBase', 'System.Xaml', 'System.Drawing', 'System.Web.Extensions' | ForEach-Object { "/reference:$ref\$_.dll" }
 Invoke-Csc ($common + @("/out:$out", '/win32manifest:app.manifest', "/resource:$launcher,launcher.exe", "/resource:app.ico,app.ico") + $wpf + (Get-ChildItem App\*.cs).FullName)
 if ($Sign) { Set-Signature $out }
