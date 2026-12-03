@@ -97,7 +97,24 @@ internal static class Theme
 		w.UseLayoutRounding = true;
 		w.Background = new SolidColorBrush(Dark ? Color.FromRgb(32, 32, 32) : Color.FromRgb(243, 243, 243));
 		TextOptions.SetTextFormattingMode(w, TextFormattingMode.Ideal);
-		w.SourceInitialized += (s, e) => ApplyBackdrop(w, Backdrop);
+		// A smooth start: without this the window showed a grey placeholder, then a solid dark window during
+		// DWM's open animation, and only then switched to the backdrop. Now it stays cloaked (composed but
+		// not shown) until WPF has drawn its first frame over the backdrop, and appears without the animation.
+		w.SourceInitialized += (s, e) =>
+		{
+			IntPtr h = new WindowInteropHelper(w).Handle;
+			int on = 1;
+			DwmSetWindowAttribute(h, 3, ref on, 4);  // DWMWA_TRANSITIONS_FORCEDISABLED
+			DwmSetWindowAttribute(h, 13, ref on, 4); // DWMWA_CLOAK
+			ApplyBackdrop(w, Backdrop);
+		};
+		w.ContentRendered += async (s, e) =>
+		{
+			await System.Threading.Tasks.Task.Delay(50); // the first frame reaches DWM
+			IntPtr h = new WindowInteropHelper(w).Handle;
+			int off = 0;
+			DwmSetWindowAttribute(h, 13, ref off, 4);
+		};
 	}
 
 	/// <summary>Puts Mica or Acrylic behind the whole window (Windows 11 22H2 and later).</summary>

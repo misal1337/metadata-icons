@@ -1,4 +1,4 @@
-# Metadata icons v1.0
+# Metadata icons v1.1
 
 Icons and a fix for the **Devices and Printers Metadata Authoring Wizard**, the Microsoft tool that makes
 device-metadata packages (the pictures and names Devices and Printers shows for your devices).
