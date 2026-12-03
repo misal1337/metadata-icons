@@ -1,0 +1,63 @@
+# Metadata icons v1.0
+
+Icons and a fix for the **Devices and Printers Metadata Authoring Wizard**, the Microsoft tool that makes
+device-metadata packages (the pictures and names Devices and Printers shows for your devices).
+
+<img src="docs/icon-maker.png" width="680" alt="Metadata icons, Icon maker page: a picture turned into an icon at 256, 48, 32, 24 and 16 pixels in full colour, 256 colours and 16 colours">
+
+## Download
+
+Get `Metadata.icons.exe` from [Releases](https://github.com/misal1337/metadata-icons/releases/latest), the only
+official download. It's one portable exe, code-signed, and runs on the .NET Framework that comes with Windows 10
+and 11.
+
+## Icon maker
+
+The wizard only accepts icons that follow its own rules. Drop a PNG, ICO or WebP picture on the window (or
+choose **Open…**) and **Save icon…** writes an icon that passes them:
+
+- 256 pixels in full colour with transparency, and 48, 32, 24 and 16 pixels each in full colour, 256 colours
+  and 16 colours;
+- a transparent top-left or bottom-right pixel on every full-colour image;
+- a 512-pixel image as well when the picture is at least 512 pixels.
+
+A picture that isn't square is centred on a transparent square. When the wizard is installed, the saved icon is
+checked with the wizard's own icon check. WebP needs Microsoft's *Webp Image Extensions* (Microsoft Store).
+
+## Wizard fix
+
+On current Windows the wizard's **Create metadata package** (right-click a device in Devices and Printers)
+crashes, because Windows no longer has the *Device Display Objects* provider it reads the device from.
+
+**Install** puts a small launcher (`DeviceMetadataWizardFix.exe`) in the wizard's folder and points the
+right-click command at it. The launcher reads the same device details through Windows' current device API
+and fills them into the unchanged wizard: manufacturer, model name and number, hardware IDs, model ID and
+category. **Uninstall** removes it and puts the original command back. Windows asks for admin rights once.
+
+## Window
+
+- The buttons at the top right: **update** and **window background** (Mica or Acrylic, saved in
+  `HKCU\Software\Metadata.icons`). The window has its own title bar, so the Acrylic tint covers all of it.
+- **Updates:** a few seconds after it starts, the app asks GitHub once whether there's a newer release. If there
+  is, the update button gets a dot; click it and the app downloads the new exe, checks it against the SHA-256
+  GitHub publishes for it, swaps it in and restarts. Clicking the button with no dot checks again.
+
+## Command line
+
+| | |
+|---|---|
+| `Metadata.icons.exe picture.png` | open the window with the picture loaded |
+| `--fix` | open the window on the Wizard fix page |
+| `--icon in.png out.ico` | make an icon without the window (exit code 0: the wizard accepts it) |
+| `--install` / `--uninstall` | install or remove the wizard fix (asks for admin rights) |
+
+## Build
+
+`Source\build.ps1`: Roslyn's `csc.exe` and the .NET Framework 4.8 reference assemblies. It builds the launcher
+first and embeds it in the app.
+
+Not affiliated with Microsoft. The wizard itself isn't included; install it from Microsoft.
+
+## Licence
+
+[MIT](LICENSE).

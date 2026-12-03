@@ -1,0 +1,540 @@
+// The one window: two pages, Icon maker and Wizard fix, under a header with the update and window
+// background buttons.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using Microsoft.Win32;
+
+internal class MainWindow : Window
+{
+	private readonly FrameworkElement root;
+	private readonly SolidColorBrush cardBrush, pageBrush;
+
+	// Header and footer.
+	private readonly Button updateBtn, lookBtn, tabIcon, tabFix;
+	private readonly Ellipse updateDot;
+	private readonly Rectangle tabLineIcon, tabLineFix;
+	private readonly FrameworkElement iconPage, fixPage;
+	private readonly TextBlock note;
+	private readonly Popup lookPopup;
+	private readonly TextBlock lookMicaTick, lookAcrylicTick;
+	private Update.Release newer;
+	private bool updating;
+
+	// Icon maker.
+	private readonly FrameworkElement emptyPanel, loadedPanel;
+	private readonly Image big;
+	private readonly Grid small;
+	private readonly TextBlock info, iconStatus;
+	private readonly Button saveBtn;
+	private IconResult result;
+	private string sourcePath;
+
+	// Wizard fix.
+	private readonly TextBlock wizardVal, fixVal, providerVal, fixStatus;
+	private readonly Button installBtn, uninstallBtn;
+
+	private const string Icons = "Segoe Fluent Icons, Segoe MDL2 Assets";
+
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	private static extern int GetWindowLong(IntPtr h, int index);
+
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	private static extern int SetWindowLong(IntPtr h, int index, int value);
+
+	public MainWindow(string initialPicture, bool updated, bool openFix = false)
+	{
+		Title = "Metadata icons";
+		Width = 720;
+		SizeToContent = SizeToContent.Height;
+		ResizeMode = ResizeMode.CanMinimize;
+		WindowStartupLocation = WindowStartupLocation.CenterScreen;
+		AllowDrop = true;
+		Theme.Setup(this);
+		string dialogBg = Theme.Dark ? "#FF2C2C2C" : "#FFF9F9F9";
+		string popupStroke = Theme.Dark ? "#33000000" : "#0F000000";
+		string xaml = @"
+<Grid xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
+      xmlns:shell='clr-namespace:System.Windows.Shell;assembly=PresentationFramework'
+      Background='{DynamicResource PageBrush}' TextElement.FontFamily='Segoe UI Variable Text, Segoe UI' TextElement.FontSize='14' TextElement.Foreground='" + Theme.Text + @"'>
+  <Grid.Resources>" + Theme.Resources() + @"</Grid.Resources>
+  <Grid.RowDefinitions><RowDefinition Height='32'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
+
+  <Grid Grid.Row='0'>
+    <Image x:Name='TitleIcon' Width='16' Height='16' Margin='16,0,0,0' HorizontalAlignment='Left' VerticalAlignment='Center' RenderOptions.BitmapScalingMode='HighQuality'/>
+    <TextBlock x:Name='TitleText' Text='Metadata icons' FontSize='12' Margin='44,0,0,1' VerticalAlignment='Center'/>
+    <StackPanel Orientation='Horizontal' HorizontalAlignment='Right' VerticalAlignment='Top'>
+      <Button x:Name='MinBtn' Style='{StaticResource CaptionMin}' Width='46' Height='32' shell:WindowChrome.IsHitTestVisibleInChrome='True'>
+        <TextBlock Text='&#xE921;' FontFamily='" + Icons + @"' FontSize='10'/>
+      </Button>
+      <Button x:Name='CloseBtn' Style='{StaticResource CaptionClose}' Width='46' Height='32' shell:WindowChrome.IsHitTestVisibleInChrome='True'>
+        <TextBlock Text='&#xE8BB;' FontFamily='" + Icons + @"' FontSize='10'/>
+      </Button>
+    </StackPanel>
+  </Grid>
+
+<Grid Grid.Row='1' Margin='24,8,24,16'>
+  <Grid.RowDefinitions>
+    <RowDefinition Height='Auto'/><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/>
+  </Grid.RowDefinitions>
+
+  <Grid Grid.Row='0'>
+    <Grid.ColumnDefinitions><ColumnDefinition Width='*'/><ColumnDefinition Width='Auto'/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>
+    <TextBlock Text='Metadata icons' FontFamily='Segoe UI Variable Display, Segoe UI' FontSize='20' FontWeight='SemiBold' VerticalAlignment='Center'/>
+    <Grid Grid.Column='1' Margin='0,0,4,0'>
+      <Button x:Name='UpdateBtn' Style='{StaticResource Icon}' Width='32' ToolTip='Check for updates'>
+        <TextBlock Text='&#xE896;' FontFamily='" + Icons + @"' FontSize='16'/>
+      </Button>
+      <Ellipse x:Name='UpdateDot' Width='6' Height='6' Fill='" + Theme.AccentHex + @"' HorizontalAlignment='Right' VerticalAlignment='Top' Margin='0,5,5,0' IsHitTestVisible='False' Visibility='Collapsed'/>
+    </Grid>
+    <Button x:Name='LookBtn' Grid.Column='2' Style='{StaticResource Icon}' Width='32' ToolTip='Window background'>
+      <TextBlock Text='&#xE790;' FontFamily='" + Icons + @"' FontSize='16'/>
+    </Button>
+    <Popup x:Name='LookPopup' Grid.Column='2' Placement='Bottom' AllowsTransparency='True' StaysOpen='False' PopupAnimation='Fade' VerticalOffset='4' HorizontalOffset='-128'>
+      <Border Background='" + dialogBg + @"' BorderBrush='" + popupStroke + @"' BorderThickness='1' CornerRadius='8' Padding='4' Width='160' Margin='0,0,0,8'>
+        <StackPanel>
+          <Button x:Name='LookMica' Style='{StaticResource Tab}' HorizontalContentAlignment='Stretch' Height='34'>
+            <Grid Width='136'><TextBlock x:Name='LookMicaTick' Text='&#xE73E;' FontFamily='" + Icons + @"' FontSize='12' VerticalAlignment='Center'/><TextBlock Text='Mica' Margin='26,0,0,0' Foreground='" + Theme.Text + @"'/></Grid>
+          </Button>
+          <Button x:Name='LookAcrylic' Style='{StaticResource Tab}' HorizontalContentAlignment='Stretch' Height='34'>
+            <Grid Width='136'><TextBlock x:Name='LookAcrylicTick' Text='&#xE73E;' FontFamily='" + Icons + @"' FontSize='12' VerticalAlignment='Center'/><TextBlock Text='Acrylic' Margin='26,0,0,0' Foreground='" + Theme.Text + @"'/></Grid>
+          </Button>
+        </StackPanel>
+      </Border>
+    </Popup>
+  </Grid>
+
+  <StackPanel Grid.Row='1' Orientation='Horizontal' Margin='-12,10,0,12'>
+    <Grid>
+      <Button x:Name='TabIcon' Style='{StaticResource Tab}' Content='Icon maker' Height='36'/>
+      <Rectangle x:Name='TabLineIcon' Height='3' Width='16' RadiusX='1.5' RadiusY='1.5' Fill='" + Theme.AccentHex + @"' VerticalAlignment='Bottom' IsHitTestVisible='False'/>
+    </Grid>
+    <Grid>
+      <Button x:Name='TabFix' Style='{StaticResource Tab}' Content='Wizard fix' Height='36'/>
+      <Rectangle x:Name='TabLineFix' Height='3' Width='16' RadiusX='1.5' RadiusY='1.5' Fill='" + Theme.AccentHex + @"' VerticalAlignment='Bottom' IsHitTestVisible='False'/>
+    </Grid>
+  </StackPanel>
+
+  <Grid Grid.Row='2'>
+    <Grid x:Name='IconPage'>
+      <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/><RowDefinition Height='*'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
+      <TextBlock Grid.Row='0' Margin='0,0,0,16' TextWrapping='Wrap' Foreground='" + Theme.Text2 + @"'
+        Text='Turns a PNG, ICO or WebP picture into an icon the Metadata Authoring Wizard accepts: 256, 48, 32, 24 and 16 pixels in full colour, 256 colours and 16 colours. A 512-pixel image is added when the picture is at least 512 pixels.'/>
+      <Border Grid.Row='1' CornerRadius='8' Background='{DynamicResource CardBrush}' BorderBrush='" + Theme.CardStroke + @"' BorderThickness='1' Padding='16' Height='322'>
+        <Grid>
+          <StackPanel x:Name='Empty' VerticalAlignment='Center' HorizontalAlignment='Center'>
+            <TextBlock Text='Drop a PNG, ICO or WebP here' FontSize='16' HorizontalAlignment='Center'/>
+            <TextBlock Text='or choose Open' Foreground='" + Theme.Text2 + @"' Margin='0,4,0,0' HorizontalAlignment='Center'/>
+          </StackPanel>
+          <Grid x:Name='Loaded' Visibility='Collapsed'>
+            <Grid.ColumnDefinitions><ColumnDefinition Width='256'/><ColumnDefinition Width='*'/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height='*'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
+            <Image x:Name='Big' Width='256' Height='256' VerticalAlignment='Center' HorizontalAlignment='Center' RenderOptions.BitmapScalingMode='HighQuality'/>
+            <Grid x:Name='Small' Grid.Column='1' Margin='24,0,0,0' VerticalAlignment='Center' HorizontalAlignment='Right'/>
+            <TextBlock x:Name='Info' Grid.Row='1' Grid.ColumnSpan='2' Margin='0,12,0,0' Foreground='" + Theme.Text2 + @"' TextTrimming='CharacterEllipsis'/>
+          </Grid>
+        </Grid>
+      </Border>
+      <TextBlock Grid.Row='2' x:Name='IconStatus' Margin='0,16,0,0' TextWrapping='Wrap' Foreground='" + Theme.Text2 + @"'/>
+      <StackPanel Grid.Row='3' Orientation='Horizontal' HorizontalAlignment='Right' Margin='0,16,0,0'>
+        <Button x:Name='OpenBtn' Style='{StaticResource Std}' Content='Open…' Margin='0,0,8,0'/>
+        <Button x:Name='SaveBtn' Style='{StaticResource Accent}' Content='Save icon…' IsEnabled='False'/>
+      </StackPanel>
+    </Grid>
+
+    <Grid x:Name='FixPage' Visibility='Hidden'>
+      <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/><RowDefinition Height='*'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
+      <TextBlock Grid.Row='0' Margin='0,0,0,16' TextWrapping='Wrap' Foreground='" + Theme.Text2 + @"'
+        Text='Makes Create metadata package in Devices and Printers work again on Windows versions that no longer include the Device Display Objects provider. Windows asks for admin rights once when you install or uninstall.'/>
+      <Border Grid.Row='1' CornerRadius='8' Background='{DynamicResource CardBrush}' BorderBrush='" + Theme.CardStroke + @"' BorderThickness='1' Padding='16,10,16,10'>
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width='Auto'/><ColumnDefinition Width='*'/></Grid.ColumnDefinitions>
+          <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+          <TextBlock Grid.Row='0' Style='{StaticResource Label}' Text='Wizard'/>
+          <TextBlock Grid.Row='0' Grid.Column='1' x:Name='WizardVal' Style='{StaticResource Value}'/>
+          <TextBlock Grid.Row='1' Style='{StaticResource Label}' Text='Windows provider'/>
+          <TextBlock Grid.Row='1' Grid.Column='1' x:Name='ProviderVal' Style='{StaticResource Value}'/>
+          <TextBlock Grid.Row='2' Style='{StaticResource Label}' Text='Fix'/>
+          <TextBlock Grid.Row='2' Grid.Column='1' x:Name='FixVal' Style='{StaticResource Value}'/>
+        </Grid>
+      </Border>
+      <TextBlock Grid.Row='2' x:Name='FixStatus' Margin='0,16,0,0' TextWrapping='Wrap' Foreground='" + Theme.Text2 + @"'/>
+      <StackPanel Grid.Row='3' Orientation='Horizontal' HorizontalAlignment='Right' Margin='0,16,0,0'>
+        <Button x:Name='UninstallBtn' Style='{StaticResource Std}' Content='Uninstall' Margin='0,0,8,0'/>
+        <Button x:Name='InstallBtn' Style='{StaticResource Accent}' Content='Install'/>
+      </StackPanel>
+    </Grid>
+  </Grid>
+
+  <Grid Grid.Row='3' Margin='-24,16,-24,0'>
+    <Rectangle Height='1' Fill='" + Theme.Divider + @"' VerticalAlignment='Top'/>
+    <Grid Margin='24,12,24,0'>
+      <TextBlock x:Name='Note' FontSize='12' Foreground='" + Theme.Text2 + @"' TextTrimming='CharacterEllipsis' Margin='0,0,60,0'/>
+      <TextBlock Text='v" + Update.Version + @"' FontSize='12' Foreground='" + Theme.Text3 + @"' HorizontalAlignment='Right'/>
+    </Grid>
+  </Grid>
+</Grid>
+</Grid>";
+		root = (FrameworkElement)XamlReader.Parse(xaml);
+		cardBrush = new SolidColorBrush(Theme.CardFor(Theme.Backdrop));
+		pageBrush = new SolidColorBrush(Theme.PageFor(Theme.Backdrop));
+		root.Resources["CardBrush"] = cardBrush;
+		root.Resources["PageBrush"] = pageBrush;
+		Content = root;
+		T Find<T>(string name) where T : class => (T)root.FindName(name);
+
+		// The title bar is the app's own, as in Uniwake, so the backdrop's tint covers it too.
+		System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome
+		{
+			CaptionHeight = 32,
+			GlassFrameThickness = new Thickness(-1),
+			ResizeBorderThickness = new Thickness(0),
+			CornerRadius = new CornerRadius(0),
+			UseAeroCaptionButtons = false,
+		});
+		SourceInitialized += (s, e) => // without WS_SYSMENU, DWM doesn't draw its own buttons behind ours
+		{
+			IntPtr h = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+			SetWindowLong(h, -16, GetWindowLong(h, -16) & ~0x00080000);
+		};
+		Find<Button>("MinBtn").Click += (s, e) => WindowState = WindowState.Minimized;
+		Find<Button>("CloseBtn").Click += (s, e) => Close();
+		var titleText = Find<TextBlock>("TitleText");
+		Activated += (s, e) => titleText.Opacity = 1;
+		Deactivated += (s, e) => titleText.Opacity = 0.55;
+		var titleIcon = Find<Image>("TitleIcon");
+		Loaded += (s, e) => titleIcon.Source = SmallIcon(VisualTreeHelper.GetDpi(this).DpiScaleX);
+
+		updateBtn = Find<Button>("UpdateBtn");
+		updateDot = Find<Ellipse>("UpdateDot");
+		lookBtn = Find<Button>("LookBtn");
+		lookPopup = Find<Popup>("LookPopup");
+		lookMicaTick = Find<TextBlock>("LookMicaTick");
+		lookAcrylicTick = Find<TextBlock>("LookAcrylicTick");
+		tabIcon = Find<Button>("TabIcon");
+		tabFix = Find<Button>("TabFix");
+		tabLineIcon = Find<Rectangle>("TabLineIcon");
+		tabLineFix = Find<Rectangle>("TabLineFix");
+		iconPage = Find<FrameworkElement>("IconPage");
+		fixPage = Find<FrameworkElement>("FixPage");
+		note = Find<TextBlock>("Note");
+
+		emptyPanel = Find<FrameworkElement>("Empty");
+		loadedPanel = Find<FrameworkElement>("Loaded");
+		big = Find<Image>("Big");
+		small = Find<Grid>("Small");
+		info = Find<TextBlock>("Info");
+		iconStatus = Find<TextBlock>("IconStatus");
+		saveBtn = Find<Button>("SaveBtn");
+
+		wizardVal = Find<TextBlock>("WizardVal");
+		fixVal = Find<TextBlock>("FixVal");
+		providerVal = Find<TextBlock>("ProviderVal");
+		fixStatus = Find<TextBlock>("FixStatus");
+		installBtn = Find<Button>("InstallBtn");
+		uninstallBtn = Find<Button>("UninstallBtn");
+
+		tabIcon.Click += (s, e) => ShowPage(false);
+		tabFix.Click += (s, e) => ShowPage(true);
+		lookBtn.Click += (s, e) => { ShowLookTicks(); lookPopup.PlacementTarget = lookBtn; lookPopup.IsOpen = true; };
+		Find<Button>("LookMica").Click += (s, e) => PickBackdrop(Theme.Mica);
+		Find<Button>("LookAcrylic").Click += (s, e) => PickBackdrop(Theme.Acrylic);
+		updateBtn.Click += (s, e) => UpdateClicked();
+		Find<Button>("OpenBtn").Click += (s, e) => Open();
+		saveBtn.Click += (s, e) => Save();
+		installBtn.Click += (s, e) => RunFix("install");
+		uninstallBtn.Click += (s, e) => RunFix("uninstall");
+		DragOver += (s, e) =>
+		{
+			e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+			e.Handled = true;
+		};
+		Drop += (s, e) =>
+		{
+			if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
+			{
+				ShowPage(false);
+				LoadFile(files[0]);
+			}
+		};
+
+		ShowPage(openFix);
+		SetStatus(iconStatus, null);
+		RefreshFix();
+		if (updated) SetNote("Updated to v" + Update.Version);
+		Loaded += async (s, e) =>
+		{
+			if (initialPicture != null) LoadFile(initialPicture);
+			await Task.Delay(4000); // one quiet check for a newer release, soon after starting
+			await CheckUpdate(true);
+		};
+	}
+
+	private static void SetStatus(TextBlock t, string text)
+	{
+		t.Text = text ?? "";
+		t.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+	}
+
+	private void SetNote(string text) => note.Text = text ?? "";
+
+	private void ShowPage(bool fix)
+	{
+		// Hidden, not collapsed: the window keeps one size whichever page shows.
+		iconPage.Visibility = fix ? Visibility.Hidden : Visibility.Visible;
+		fixPage.Visibility = fix ? Visibility.Visible : Visibility.Hidden;
+		var on = (Brush)new BrushConverter().ConvertFromString(Theme.Text);
+		var off = (Brush)new BrushConverter().ConvertFromString(Theme.Text2);
+		tabIcon.Foreground = fix ? off : on;
+		tabFix.Foreground = fix ? on : off;
+		tabIcon.FontWeight = fix ? FontWeights.Normal : FontWeights.SemiBold;
+		tabFix.FontWeight = fix ? FontWeights.SemiBold : FontWeights.Normal;
+		tabLineIcon.Visibility = fix ? Visibility.Hidden : Visibility.Visible;
+		tabLineFix.Visibility = fix ? Visibility.Visible : Visibility.Hidden;
+		if (fix) RefreshFix();
+	}
+
+	// ---- Window background ----
+
+	private void ShowLookTicks()
+	{
+		bool mica = Theme.Backdrop == Theme.Mica;
+		lookMicaTick.Visibility = mica ? Visibility.Visible : Visibility.Hidden;
+		lookAcrylicTick.Visibility = mica ? Visibility.Hidden : Visibility.Visible;
+	}
+
+	private void PickBackdrop(string backdrop)
+	{
+		lookPopup.IsOpen = false;
+		Theme.Backdrop = backdrop;
+		Theme.ApplyBackdrop(this, backdrop);
+		cardBrush.Color = Theme.CardFor(backdrop);
+		pageBrush.Color = Theme.PageFor(backdrop);
+	}
+
+	/// <summary>The app icon's frame for a 16-dip image at this scale, from the icon embedded in the exe.</summary>
+	private static ImageSource SmallIcon(double scale)
+	{
+		try
+		{
+			using (Stream s = typeof(MainWindow).Assembly.GetManifestResourceStream("app.ico"))
+			{
+				var dec = new System.Windows.Media.Imaging.IconBitmapDecoder(s, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+				int want = (int)Math.Round(16 * scale);
+				var frames = dec.Frames.OrderBy(f => f.PixelWidth).ToList();
+				return frames.FirstOrDefault(f => f.PixelWidth >= want && f.Format.BitsPerPixel == 32)
+					?? frames.FirstOrDefault(f => f.PixelWidth >= want) ?? frames.Last();
+			}
+		}
+		catch (Exception)
+		{
+			return null;
+		}
+	}
+
+	// ---- Updates ----
+
+	private async Task CheckUpdate(bool quiet)
+	{
+		updateBtn.IsEnabled = false;
+		if (!quiet) SetNote("Checking for updates…");
+		Update.Release rel = null;
+		string error = null;
+		await Task.Run(() =>
+		{
+			try { rel = Update.Latest(); }
+			catch (Exception ex) { error = ex.Message; }
+		});
+		updateBtn.IsEnabled = true;
+		if (rel != null && Update.Newer(rel.Tag, Update.Version) && !string.IsNullOrEmpty(rel.Url))
+		{
+			newer = rel;
+			updateDot.Visibility = Visibility.Visible;
+			updateBtn.ToolTip = "Update to v" + rel.Tag;
+			SetNote("Version " + rel.Tag + " is out: click the download button at the top to update.");
+		}
+		else if (!quiet)
+		{
+			SetNote(error != null ? "Couldn't check for updates: " + error : "Metadata icons is up to date (v" + Update.Version + ").");
+		}
+	}
+
+	private async void UpdateClicked()
+	{
+		if (updating) return;
+		if (newer == null)
+		{
+			await CheckUpdate(false);
+			return;
+		}
+		updating = true;
+		updateBtn.IsEnabled = false;
+		SetNote("Downloading version " + newer.Tag + "…");
+		string err = null;
+		Update.Release rel = newer;
+		await Task.Run(() => err = Update.Install(rel));
+		updating = false;
+		updateBtn.IsEnabled = true;
+		if (err == null)
+		{
+			Close(); // the new copy is starting
+			return;
+		}
+		if (err == "folder") // a folder this user can't write to: get it from the release page instead
+		{
+			SetNote("Can't write to this app's folder: opening the release page.");
+			try { System.Diagnostics.Process.Start(rel.Page); } catch (Exception) { }
+			return;
+		}
+		SetNote("Couldn't update: " + err);
+	}
+
+	// ---- Icon maker ----
+
+	private void Open()
+	{
+		var dlg = new OpenFileDialog
+		{
+			Title = "Choose a picture",
+			Filter = "PNG, ICO or WebP (*.png;*.ico;*.webp)|*.png;*.ico;*.webp|All pictures (*.png;*.ico;*.webp;*.bmp;*.jpg;*.jpeg;*.gif;*.tif;*.tiff)|*.png;*.ico;*.webp;*.bmp;*.jpg;*.jpeg;*.gif;*.tif;*.tiff",
+		};
+		if (dlg.ShowDialog(this) == true) LoadFile(dlg.FileName);
+	}
+
+	private void LoadFile(string path)
+	{
+		try
+		{
+			result = IconBuilder.Build(IconBuilder.Load(path));
+			sourcePath = path;
+		}
+		catch (Exception ex)
+		{
+			if (System.IO.Path.GetExtension(path).Equals(".webp", StringComparison.OrdinalIgnoreCase) && ex is NotSupportedException)
+				SetStatus(iconStatus, "Windows can't open WebP pictures on this PC. Install Webp Image Extensions from the Microsoft Store, then try again.");
+			else
+				SetStatus(iconStatus, "Couldn't read " + System.IO.Path.GetFileName(path) + ": " + ex.Message);
+			return;
+		}
+		ShowPreview();
+		saveBtn.IsEnabled = true;
+		var notes = new List<string>();
+		if (Math.Max(result.SourceW, result.SourceH) < 256)
+			notes.Add("The picture is smaller than 256 pixels, so it was enlarged. A bigger picture gives a sharper icon.");
+		if (result.SourceW != result.SourceH)
+			notes.Add("The picture isn't square, so it was centred on a transparent square.");
+		if (result.CornerFixed)
+			notes.Add("One corner pixel was made transparent because the wizard requires a transparent corner.");
+		SetStatus(iconStatus, string.Join(" ", notes));
+	}
+
+	private void ShowPreview()
+	{
+		emptyPanel.Visibility = Visibility.Collapsed;
+		loadedPanel.Visibility = Visibility.Visible;
+		// Images are shown pixel for pixel, whatever the display scaling.
+		double unit = 1.0 / VisualTreeHelper.GetDpi(this).DpiScaleX;
+		big.Source = result.Entries.First(e => e.Size == 256 && e.Bpp == 32).Preview.ToBitmap();
+		big.Width = big.Height = 256 * unit;
+		small.Children.Clear();
+		small.RowDefinitions.Clear();
+		small.ColumnDefinitions.Clear();
+		int[] sizes = { 48, 32, 24, 16 };
+		small.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+		foreach (int _ in sizes) small.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(60) });
+		for (int i = 0; i < 4; i++) small.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+		var ink2 = (Brush)new BrushConverter().ConvertFromString(Theme.Text2);
+		var ink3 = (Brush)new BrushConverter().ConvertFromString(Theme.Text3);
+		for (int c = 0; c < sizes.Length; c++)
+			Put(new TextBlock { Text = sizes[c].ToString(), Foreground = ink3, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 8) }, 0, c + 1);
+		string[] names = { "Full colour", "256 colours", "16 colours" };
+		int[] depths = { 32, 8, 4 };
+		for (int r = 0; r < 3; r++)
+		{
+			Put(new TextBlock { Text = names[r], Foreground = ink2, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 20, 0) }, r + 1, 0);
+			for (int c = 0; c < sizes.Length; c++)
+			{
+				IconEntry entry = result.Entries.First(x => x.Size == sizes[c] && x.Bpp == depths[r]);
+				var img = new Image { Source = entry.Preview.ToBitmap(), Width = entry.Size * unit, Height = entry.Size * unit, Stretch = Stretch.Fill,
+					HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+				RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.NearestNeighbor);
+				var cell = new Grid { Height = 64 };
+				cell.Children.Add(img);
+				Put(cell, r + 1, c + 1);
+			}
+		}
+		info.Text = System.IO.Path.GetFileName(sourcePath) + "  ·  " + result.SourceW + " × " + result.SourceH + "  ·  " + result.Entries.Count + " images"
+			+ (result.Has512 ? ", largest 512 × 512" : ", largest 256 × 256");
+	}
+
+	private void Put(UIElement el, int row, int col)
+	{
+		Grid.SetRow(el, row);
+		Grid.SetColumn(el, col);
+		small.Children.Add(el);
+	}
+
+	private void Save()
+	{
+		var dlg = new SaveFileDialog { Title = "Save icon", Filter = "Icon (*.ico)|*.ico", DefaultExt = ".ico" };
+		bool fromIco = System.IO.Path.GetExtension(sourcePath).Equals(".ico", StringComparison.OrdinalIgnoreCase);
+		dlg.FileName = System.IO.Path.GetFileNameWithoutExtension(sourcePath) + (fromIco ? " (wizard)" : "") + ".ico";
+		try { dlg.InitialDirectory = System.IO.Path.GetDirectoryName(sourcePath); } catch (Exception) { }
+		if (dlg.ShowDialog(this) != true) return;
+		try
+		{
+			IconBuilder.Save(result, dlg.FileName);
+		}
+		catch (Exception ex)
+		{
+			SetStatus(iconStatus, "Couldn't save: " + ex.Message);
+			return;
+		}
+		string check = IconBuilder.CheckWithWizard(dlg.FileName);
+		string saved = "Saved " + System.IO.Path.GetFileName(dlg.FileName) + ".";
+		if (check == null) SetStatus(iconStatus, saved);
+		else if (check == "") SetStatus(iconStatus, saved + " The wizard's own icon check accepts it.");
+		else SetStatus(iconStatus, saved + " The wizard's icon check reports: " + check);
+	}
+
+	// ---- Wizard fix ----
+
+	private void RefreshFix()
+	{
+		Fix.State st = Fix.Read();
+		wizardVal.Text = st.WizardDir != null ? "Installed" : "Not installed";
+		wizardVal.ToolTip = st.WizardDir;
+		providerVal.Text = st.ProviderPresent ? "Present, so the wizard works without the fix" : "Missing, so this PC needs the fix";
+		fixVal.Text = st.Installed ? "Installed" : st.Partly ? "Partly installed" : "Not installed";
+		installBtn.Content = st.Installed || st.Partly ? "Reinstall" : "Install";
+		installBtn.IsEnabled = st.WizardDir != null;
+		uninstallBtn.IsEnabled = st.CommandIsOurs || st.LauncherPresent;
+		if (st.WizardDir == null && string.IsNullOrEmpty(fixStatus.Text))
+			fixStatus.Text = "Install the Devices and Printers Metadata Authoring Wizard first, then come back here.";
+		SetStatus(fixStatus, fixStatus.Text);
+	}
+
+	private async void RunFix(string action)
+	{
+		installBtn.IsEnabled = uninstallBtn.IsEnabled = false;
+		SetStatus(fixStatus, action == "install" ? "Installing…" : "Removing…");
+		string msg = null;
+		bool elevated = Program.IsAdmin();
+		await Task.Run(() =>
+		{
+			if (elevated) Program.Do(action, out msg);
+			else Program.RunElevated(action, out msg);
+		});
+		if (!elevated) Theme.Raise(this);
+		SetStatus(fixStatus, msg);
+		RefreshFix();
+	}
+}
