@@ -227,6 +227,9 @@ internal static class PngMaker
 
 	private static bool NearBackground(bool[] bgMask, int w, int h, int x, int y, int radius)
 	{
+		// beyond the picture's edge counts as background: a shape that touches the edge (a circle logo) has its
+		// anti-aliased rim right on it, mixed with background that's outside the picture
+		if (x < radius || y < radius || x >= w - radius || y >= h - radius) return true;
 		for (int yy = Math.Max(0, y - radius); yy <= Math.Min(h - 1, y + radius); yy++)
 			for (int xx = Math.Max(0, x - radius); xx <= Math.Min(w - 1, x + radius); xx++)
 				if (bgMask[yy * w + xx]) return true;
