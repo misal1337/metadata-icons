@@ -45,7 +45,7 @@ internal class MainWindow : Window
 	private readonly Image pngBig;
 	private readonly TextBlock pngBgInfo, pngInfo, pngStatus;
 	private readonly Button pngSaveBtn;
-	private readonly CheckBox pngRemove, pngInside, pngTrim;
+	private readonly CheckBox pngRemove, pngInside, pngTrim, pngSquare;
 	private Img pngSource;
 	private PngMaker.Result pngResult;
 	private string pngPath;
@@ -173,11 +173,11 @@ internal class MainWindow : Window
     <Grid x:Name='PngPage' Visibility='Hidden'>
       <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/><RowDefinition Height='*'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
       <TextBlock Grid.Row='0' Margin='0,0,0,16' TextWrapping='Wrap' Foreground='" + Theme.Text2 + @"'
-        Text='Turns a PNG, ICO, WebP, JPG or BMP picture into a PNG. It can remove a plain background, such as the white around a logo, and trim the picture to what is left.'/>
+        Text='Turns a PNG, ICO, WebP, AVIF, JPG or BMP picture into a PNG. It can remove a plain background, such as the white around a logo, trim the picture to what is left and make it square.'/>
       <Border Grid.Row='1' CornerRadius='8' Background='{DynamicResource CardBrush}' BorderBrush='" + Theme.CardStroke + @"' BorderThickness='1' Padding='16' Height='322'>
         <Grid>
           <StackPanel x:Name='PngEmpty' VerticalAlignment='Center' HorizontalAlignment='Center'>
-            <TextBlock Text='Drop a PNG, ICO, WebP, JPG or BMP here' FontSize='16' HorizontalAlignment='Center'/>
+            <TextBlock Text='Drop a PNG, ICO, WebP, AVIF, JPG or BMP here' FontSize='16' HorizontalAlignment='Center'/>
             <TextBlock Text='or choose Open' Foreground='" + Theme.Text2 + @"' Margin='0,4,0,0' HorizontalAlignment='Center'/>
           </StackPanel>
           <Grid x:Name='PngLoaded' Visibility='Collapsed'>
@@ -200,6 +200,7 @@ internal class MainWindow : Window
               <CheckBox x:Name='PngRemove' Style='{StaticResource Check}' Content='Remove the background' IsChecked='True'/>
               <CheckBox x:Name='PngInside' Style='{StaticResource Check}' Content='Also inside shapes (holes in letters)' Margin='28,0,0,0'/>
               <CheckBox x:Name='PngTrim' Style='{StaticResource Check}' Content='Trim to the picture' IsChecked='True'/>
+              <CheckBox x:Name='PngSquare' Style='{StaticResource Check}' Content='Make it square (adds transparent space)'/>
               <StackPanel Orientation='Horizontal' Margin='0,4,0,0'>
                 <TextBlock Text='Space around' VerticalAlignment='Center' Margin='0,0,12,1'/>
                 <Button x:Name='PngSpaceLess' Style='{StaticResource Icon}' Width='32' ToolTip='Less space'>
@@ -312,6 +313,7 @@ internal class MainWindow : Window
 		pngRemove = Find<CheckBox>("PngRemove");
 		pngInside = Find<CheckBox>("PngInside");
 		pngTrim = Find<CheckBox>("PngTrim");
+		pngSquare = Find<CheckBox>("PngSquare");
 		pngSpaceVal = Find<TextBlock>("PngSpaceVal");
 		pngSpaceLess = Find<Button>("PngSpaceLess");
 		pngSpaceMore = Find<Button>("PngSpaceMore");
@@ -340,7 +342,7 @@ internal class MainWindow : Window
 		HoldToRepeat(pngSpaceLess, -SpaceStep);
 		HoldToRepeat(pngSpaceMore, SpaceStep);
 		SetSpace(0);
-		foreach (CheckBox cb in new[] { pngRemove, pngInside, pngTrim })
+		foreach (CheckBox cb in new[] { pngRemove, pngInside, pngTrim, pngSquare })
 		{
 			cb.Checked += (s, e) => { pngInside.IsEnabled = pngRemove.IsChecked == true; PngRedo(); };
 			cb.Unchecked += (s, e) => { pngInside.IsEnabled = pngRemove.IsChecked == true; PngRedo(); };
@@ -419,7 +421,7 @@ internal class MainWindow : Window
 		var dlg = new OpenFileDialog
 		{
 			Title = "Choose a picture",
-			Filter = "PNG, ICO, WebP, JPG or BMP (*.png;*.ico;*.webp;*.jpg;*.jpeg;*.bmp)|*.png;*.ico;*.webp;*.jpg;*.jpeg;*.bmp|All pictures (*.ico;*.webp;*.jpg;*.jpeg;*.bmp;*.png;*.gif;*.tif;*.tiff)|*.ico;*.webp;*.jpg;*.jpeg;*.bmp;*.png;*.gif;*.tif;*.tiff",
+			Filter = "PNG, ICO, WebP, AVIF, JPG or BMP (*.png;*.ico;*.webp;*.avif;*.jpg;*.jpeg;*.bmp)|*.png;*.ico;*.webp;*.avif;*.jpg;*.jpeg;*.bmp|All pictures (*.png;*.ico;*.webp;*.avif;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff)|*.png;*.ico;*.webp;*.avif;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff",
 		};
 		if (dlg.ShowDialog(this) == true) PngLoad(dlg.FileName);
 	}
@@ -433,10 +435,7 @@ internal class MainWindow : Window
 		}
 		catch (Exception ex)
 		{
-			if (System.IO.Path.GetExtension(path).Equals(".webp", StringComparison.OrdinalIgnoreCase) && ex is NotSupportedException)
-				SetStatus(pngStatus, "Windows can't open WebP pictures on this PC. Install Webp Image Extensions from the Microsoft Store, then try again.");
-			else
-				SetStatus(pngStatus, "Couldn't read " + System.IO.Path.GetFileName(path) + ": " + ex.Message);
+			SetStatus(pngStatus, ReadError(path, ex));
 			return;
 		}
 		pngEmpty.Visibility = Visibility.Collapsed;
@@ -483,10 +482,24 @@ internal class MainWindow : Window
 
 	private PngMaker.Result pngBase; // the result before space is added
 
+	/// <summary>Why a picture couldn't be read; WebP and AVIF need codecs from the Microsoft Store.</summary>
+	private static string ReadError(string path, Exception ex)
+	{
+		string ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
+		if (ex is NotSupportedException || ex is FileFormatException)
+		{
+			if (ext == ".webp")
+				return "Windows can't open WebP pictures on this PC. Install Webp Image Extensions from the Microsoft Store, then try again.";
+			if (ext == ".avif")
+				return "Windows can't open AVIF pictures on this PC. Install AV1 Video Extension from the Microsoft Store, then try again.";
+		}
+		return "Couldn't read " + System.IO.Path.GetFileName(path) + ": " + ex.Message;
+	}
+
 	private void PngRedo()
 	{
 		if (pngSource == null) return;
-		var o = new PngMaker.Options { Remove = pngRemove.IsChecked == true, Inside = pngInside.IsChecked == true, Trim = pngTrim.IsChecked == true };
+		var o = new PngMaker.Options { Remove = pngRemove.IsChecked == true, Inside = pngInside.IsChecked == true, Trim = pngTrim.IsChecked == true, Square = pngSquare.IsChecked == true };
 		pngBase = PngMaker.Make(pngSource, o);
 		PngShow();
 	}
@@ -499,9 +512,10 @@ internal class MainWindow : Window
 		// shown pixel for pixel, made smaller only when it doesn't fit
 		double unit = 1.0 / VisualTreeHelper.GetDpi(this).DpiScaleX;
 		BitmapSourceAt(pngResult.Image, unit);
-		pngInfo.Text = System.IO.Path.GetFileName(pngPath) + "  ·  " + pngResult.SourceW + " × " + pngResult.SourceH
-			+ "  →  PNG " + pngResult.Image.W + " × " + pngResult.Image.H
-			+ (pngSpace > 0 ? ", picture " + pngResult.ContentW + " × " + pngResult.ContentH + " in the middle" : "");
+		pngInfo.Text = System.IO.Path.GetFileName(pngPath) + " · " + pngResult.SourceW + " × " + pngResult.SourceH
+			+ " → PNG " + pngResult.Image.W + " × " + pngResult.Image.H
+			+ (pngResult.Image.W != pngResult.ContentW || pngResult.Image.H != pngResult.ContentH
+				? ", picture " + pngResult.ContentW + " × " + pngResult.ContentH + " centred" : "");
 		if (!remove) pngBgInfo.Text = "";
 		else if (pngResult.AlreadyClear) pngBgInfo.Text = "The picture's edge is already transparent, so there's no background to remove.";
 		else if (!pngResult.Removed) pngBgInfo.Text = "No plain background was found along the picture's edge.";
@@ -510,6 +524,9 @@ internal class MainWindow : Window
 			string hex = string.Format("#{0:X2}{1:X2}{2:X2}", pngResult.BgR, pngResult.BgG, pngResult.BgB);
 			string name = BgName(pngResult.BgR, pngResult.BgG, pngResult.BgB);
 			pngBgInfo.Text = "Removed the " + (name != "" ? name + " background (" + hex + ")." : "background colour " + hex + ".");
+			// enclosed areas of that colour (the inside of an "o") stay unless asked; say so when there are some
+			if (pngInside.IsChecked != true && pngResult.InsideLeft > 16 && pngResult.InsideLeft * 2000L > (long)pngResult.SourceW * pngResult.SourceH)
+				pngBgInfo.Text += " Some areas inside the shapes have that colour too: tick Also inside shapes to clear them.";
 		}
 		SetStatus(pngStatus, null);
 	}
@@ -652,7 +669,7 @@ internal class MainWindow : Window
 		var dlg = new OpenFileDialog
 		{
 			Title = "Choose a picture",
-			Filter = "PNG, ICO or WebP (*.png;*.ico;*.webp)|*.png;*.ico;*.webp|All pictures (*.png;*.ico;*.webp;*.bmp;*.jpg;*.jpeg;*.gif;*.tif;*.tiff)|*.png;*.ico;*.webp;*.bmp;*.jpg;*.jpeg;*.gif;*.tif;*.tiff",
+			Filter = "PNG, ICO or WebP (*.png;*.ico;*.webp)|*.png;*.ico;*.webp|All pictures (*.png;*.ico;*.webp;*.avif;*.bmp;*.jpg;*.jpeg;*.gif;*.tif;*.tiff)|*.png;*.ico;*.webp;*.avif;*.bmp;*.jpg;*.jpeg;*.gif;*.tif;*.tiff",
 		};
 		if (dlg.ShowDialog(this) == true) LoadFile(dlg.FileName);
 	}
@@ -666,10 +683,8 @@ internal class MainWindow : Window
 		}
 		catch (Exception ex)
 		{
-			if (System.IO.Path.GetExtension(path).Equals(".webp", StringComparison.OrdinalIgnoreCase) && ex is NotSupportedException)
-				SetStatus(iconStatus, "Windows can't open WebP pictures on this PC. Install Webp Image Extensions from the Microsoft Store, then try again.");
-			else
-				SetStatus(iconStatus, "Couldn't read " + System.IO.Path.GetFileName(path) + ": " + ex.Message);
+			SetStatus(iconStatus, ReadError(path, ex));
+
 			return;
 		}
 		ShowPreview();

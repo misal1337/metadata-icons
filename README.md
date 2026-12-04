@@ -22,18 +22,20 @@ choose **Open…**) and **Save icon…** writes an icon that passes them:
 - a 512-pixel image as well when the picture is at least 512 pixels.
 
 A picture that isn't square is centred on a transparent square. When the wizard is installed, the saved icon is
-checked with the wizard's own icon check. WebP needs Microsoft's *Webp Image Extensions* (Microsoft Store).
+checked with the wizard's own icon check. WebP needs Microsoft's *Webp Image Extensions* and AVIF needs *AV1 Video Extension* (both in the Microsoft Store).
 
 ## .png maker
 
-Turns a PNG, ICO, WebP, JPG or BMP picture (or GIF, TIFF) into a PNG. From an ICO it takes the largest image.
+Turns a PNG, ICO, WebP, AVIF, JPG or BMP picture (or GIF, TIFF) into a PNG. From an ICO it takes the largest image.
 
 - **Remove the background:** the most common colour along the picture's edge (white around a logo, for example)
   becomes transparent wherever it touches the edge. The anti-aliased pixels along the cut are un-mixed from the
   old background, so the edges stay smooth with no white or dark halo. How close a colour must be is set from
   the background's own noise, so JPG artefacts are removed too.
-- **Also inside shapes:** removes that colour everywhere, such as the holes in letters.
+- **Also inside shapes:** removes that colour everywhere, such as the holes in letters. When there are enclosed areas of that colour, the page says so.
 - **Trim to the picture:** cuts the PNG down to what's left.
+- **Make it square:** for a picture that isn't square, adds transparent space to the shorter side so the PNG is
+  square, with the picture centred at its own size.
 - **Space around:** makes the PNG bigger, in steps of 2% up to +200% (hold − or + to keep going), with the picture centred at its own pixel size
   and the new space transparent, so the logo takes up less of the picture.
 
@@ -65,7 +67,7 @@ category. **Uninstall** removes it and puts the original command back. Windows a
 | `--fix` | open the window on the Wizard fix page |
 | `--png-maker [picture]` | open the window on the .png maker page (with the picture loaded) |
 | `--icon in.png out.ico` | make an icon without the window (exit code 0: the wizard accepts it) |
-| `--png in.jpg out.png [--inside] [--no-trim] [--keep-background] [--space N]` | make a PNG without the window, background removed and trimmed unless told otherwise; `--space 50` adds 50% transparent space |
+| `--png in.jpg out.png [--inside] [--no-trim] [--keep-background] [--square] [--space N]` | make a PNG without the window, background removed and trimmed unless told otherwise; `--space 50` adds 50% transparent space |
 | `--install` / `--uninstall` | install or remove the wizard fix (asks for admin rights) |
 
 ## Build

@@ -1,5 +1,5 @@
-// The .png maker: turns an ICO, WebP, JPG, BMP (or PNG, GIF, TIFF) picture into a PNG, optionally with its
-// plain background removed and trimmed to the logo.
+// The .png maker: turns a PNG, ICO, WebP, AVIF, JPG or BMP (or GIF, TIFF) picture into a PNG, optionally with its
+// plain background removed, trimmed to the logo, made square and given transparent space around it.
 //
 // Background removal: the background colour is the most common colour along the picture's edge. Every pixel
 // close to it that is connected to the edge becomes transparent (with "inside shapes too", every close pixel
@@ -18,6 +18,7 @@ internal static class PngMaker
 		public bool Remove = true;
 		public bool Inside;
 		public bool Trim = true;
+		public bool Square;           // pad the shorter side with transparency so the PNG is square
 		public int Space;             // transparent space added around the picture, in % of its width and height
 	}
 
@@ -29,6 +30,7 @@ internal static class PngMaker
 		public bool Removed;          // a background was taken out
 		public bool AlreadyClear;     // the picture's edge was already transparent
 		public byte BgR, BgG, BgB;
+		public int InsideLeft;        // enclosed pixels of the background colour that were kept (see Options.Inside)
 	}
 
 	/// <summary>The largest picture in the file (an ICO holds several).</summary>
@@ -44,6 +46,7 @@ internal static class PngMaker
 		if (o.Trim) img = Trim(img);
 		r.ContentW = img.W;
 		r.ContentH = img.H;
+		if (o.Square) img = MakeSquare(img);
 		if (o.Space > 0) img = AddSpace(img, o.Space);
 		r.Image = img;
 		return r;
@@ -121,6 +124,8 @@ internal static class PngMaker
 			if (!bgMask[j] && d[j] <= tol) { bgMask[j] = true; queue.Enqueue(j); }
 		}
 
+		for (int i = 0; i < n; i++)
+			if (!bgMask[i] && d[i] <= tol) r.InsideLeft++;
 		r.Removed = bgMask.Any(b => b);
 		if (!r.Removed) return;
 
@@ -271,8 +276,20 @@ internal static class PngMaker
 		return new Result
 		{
 			Image = AddSpace(r.Image, percent), SourceW = r.SourceW, SourceH = r.SourceH, ContentW = r.ContentW, ContentH = r.ContentH,
-			Removed = r.Removed, AlreadyClear = r.AlreadyClear, BgR = r.BgR, BgG = r.BgG, BgB = r.BgB,
+			Removed = r.Removed, AlreadyClear = r.AlreadyClear, InsideLeft = r.InsideLeft, BgR = r.BgR, BgG = r.BgG, BgB = r.BgB,
 		};
+	}
+
+	/// <summary>A square transparent canvas the size of the longer side, with the picture centred (not scaled).</summary>
+	private static Img MakeSquare(Img img)
+	{
+		if (img.W == img.H) return img;
+		int s = Math.Max(img.W, img.H);
+		var o = new Img(s, s);
+		int x0 = (s - img.W) / 2, y0 = (s - img.H) / 2;
+		for (int y = 0; y < img.H; y++)
+			Buffer.BlockCopy(img.Px, y * img.W * 4, o.Px, ((y + y0) * s + x0) * 4, img.W * 4);
+		return o;
 	}
 
 	/// <summary>A bigger transparent canvas with the picture centred on it at its own size (not scaled).</summary>
