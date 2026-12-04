@@ -21,6 +21,7 @@ internal static class PngMaker
 		public bool Square;           // pad the shorter side with transparency so the PNG is square
 		public bool Centre;           // square, centred on the biggest shape (a circle logo's circle), blank space cropped
 		public int Space;             // transparent space added around the picture, in % of its width and height
+		public bool Keep;             // at least the original picture's size (square: its longer side), the logo centred
 	}
 
 	public class Result
@@ -33,6 +34,7 @@ internal static class PngMaker
 		public byte BgR, BgG, BgB;
 		public bool Round;            // Centre found a round outline and centred on it
 		public int InsideLeft;        // enclosed pixels of the background colour that were kept (see Options.Inside)
+		public bool Squared;          // made square (Square or Centre), so Keep keeps a square
 	}
 
 	/// <summary>The largest picture in the file (an ICO holds several).</summary>
@@ -56,9 +58,33 @@ internal static class PngMaker
 			r.ContentH = img.H;
 			if (o.Square) img = MakeSquare(img);
 		}
+		r.Squared = o.Centre || o.Square;
 		if (o.Space > 0) img = AddSpace(img, o.Space);
+		if (o.Keep) img = KeepSize(img, r);
 		r.Image = img;
 		return r;
+	}
+
+	/// <summary>
+	/// At least as big as the original picture (when square, its longer side both ways), the result centred on a
+	/// transparent canvas: a picture viewer then shows the logo at the same size as the original.
+	/// </summary>
+	private static Img KeepSize(Img img, Result r)
+	{
+		int w = r.SourceW, h = r.SourceH;
+		if (r.Squared) w = h = Math.Max(w, h);
+		return Pad(img, Math.Max(img.W, w), Math.Max(img.H, h));
+	}
+
+	/// <summary>A w×h transparent canvas with the picture centred on it, not scaled.</summary>
+	private static Img Pad(Img img, int w, int h)
+	{
+		if (img.W == w && img.H == h) return img;
+		var o = new Img(w, h);
+		int x0 = (w - img.W) / 2, y0 = (h - img.H) / 2;
+		for (int y = 0; y < img.H; y++)
+			Buffer.BlockCopy(img.Px, y * img.W * 4, o.Px, ((y + y0) * w + x0) * 4, img.W * 4);
+		return o;
 	}
 
 	private static void RemoveBackground(Img img, bool inside, Result r)
@@ -349,14 +375,17 @@ internal static class PngMaker
 	}
 
 	/// <summary>The same result with transparent space added (cheap: the background isn't worked out again).</summary>
-	public static Result WithSpace(Result r, int percent)
+	public static Result WithSpace(Result r, int percent, bool keep = false)
 	{
-		if (percent <= 0) return r;
-		return new Result
+		if (percent <= 0 && !keep) return r;
+		var o = new Result
 		{
-			Image = AddSpace(r.Image, percent), SourceW = r.SourceW, SourceH = r.SourceH, ContentW = r.ContentW, ContentH = r.ContentH,
+			Image = r.Image, SourceW = r.SourceW, SourceH = r.SourceH, ContentW = r.ContentW, ContentH = r.ContentH, Squared = r.Squared,
 			Removed = r.Removed, AlreadyClear = r.AlreadyClear, InsideLeft = r.InsideLeft, Round = r.Round, BgR = r.BgR, BgG = r.BgG, BgB = r.BgB,
 		};
+		if (percent > 0) o.Image = AddSpace(o.Image, percent);
+		if (keep) o.Image = KeepSize(o.Image, o);
+		return o;
 	}
 
 	/// <summary>
@@ -590,24 +619,14 @@ internal static class PngMaker
 	/// <summary>A square transparent canvas the size of the longer side, with the picture centred (not scaled).</summary>
 	private static Img MakeSquare(Img img)
 	{
-		if (img.W == img.H) return img;
 		int s = Math.Max(img.W, img.H);
-		var o = new Img(s, s);
-		int x0 = (s - img.W) / 2, y0 = (s - img.H) / 2;
-		for (int y = 0; y < img.H; y++)
-			Buffer.BlockCopy(img.Px, y * img.W * 4, o.Px, ((y + y0) * s + x0) * 4, img.W * 4);
-		return o;
+		return Pad(img, s, s);
 	}
 
 	/// <summary>A bigger transparent canvas with the picture centred on it at its own size (not scaled).</summary>
 	private static Img AddSpace(Img img, int percent)
 	{
-		int w = (int)Math.Round(img.W * (1 + percent / 100.0)), h = (int)Math.Round(img.H * (1 + percent / 100.0));
-		var o = new Img(w, h);
-		int x0 = (w - img.W) / 2, y0 = (h - img.H) / 2;
-		for (int y = 0; y < img.H; y++)
-			Buffer.BlockCopy(img.Px, y * img.W * 4, o.Px, ((y + y0) * w + x0) * 4, img.W * 4);
-		return o;
+		return Pad(img, (int)Math.Round(img.W * (1 + percent / 100.0)), (int)Math.Round(img.H * (1 + percent / 100.0)));
 	}
 
 	public static void Save(Img img, string path)

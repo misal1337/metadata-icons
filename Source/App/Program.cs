@@ -8,7 +8,9 @@
 //   Metadata.icons.exe --png-maker [picture]   the window, on the .png maker page (with the picture loaded)
 //   Metadata.icons.exe --icon in.png out.ico   make an icon without the window (exit 0 = the wizard accepts it)
 //   Metadata.icons.exe --png in.jpg out.png [--inside] [--no-trim] [--keep-background] [--square] [--centre] [--space N]
+//                                              [--keep-size] [--upscale]
 //                                              a PNG with the background removed, without the window
+//                                              (--upscale: AI 2× first, for pictures up to 2048 px)
 //   Metadata.icons.exe --install | --uninstall the wizard fix (asks for admin rights)
 using System;
 using System.ComponentModel;
@@ -111,6 +113,7 @@ internal static class Program
 					try
 					{
 						var o = new PngMaker.Options();
+						bool upscale = false;
 						for (int j = i + 3; j < args.Length; j++)
 						{
 							string f = args[j].ToLowerInvariant();
@@ -120,8 +123,12 @@ internal static class Program
 							else if (f == "--square") o.Square = true;
 							else if (f == "--centre" || f == "--center") o.Centre = true;
 							else if (f == "--space" && j + 1 < args.Length && int.TryParse(args[j + 1], out int sp)) { o.Space = Math.Max(0, Math.Min(1000, sp)); j++; }
+							else if (f == "--keep-size") o.Keep = true;
+							else if (f == "--upscale") upscale = true;
 						}
-						PngMaker.Save(PngMaker.Make(PngMaker.LoadLargest(args[i + 1]), o).Image, args[i + 2]);
+						Img src = PngMaker.LoadLargest(args[i + 1]);
+						if (upscale && Math.Max(src.W, src.H) <= Upscaler.MaxSide) src = Upscaler.Up2(src, null, System.Threading.CancellationToken.None);
+						PngMaker.Save(PngMaker.Make(src, o).Image, args[i + 2]);
 						return 0;
 					}
 					catch (Exception)

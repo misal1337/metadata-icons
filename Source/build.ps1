@@ -1,4 +1,4 @@
-﻿# Builds Metadata.icons.exe into ..\release\unsigned (or ..\release\signed\<version> with -Sign): first the launcher (DeviceMetadataWizardFix.exe,
+# Builds Metadata.icons.exe into ..\release\unsigned (or ..\release\signed\<version> with -Sign): first the launcher (DeviceMetadataWizardFix.exe,
 # which the fix puts in the wizard's folder), then the app with the launcher embedded.
 # Needs a C# compiler (Roslyn's csc.exe; set $env:CSC, or the portable one in %USERPROFILE%\wcu-tools is used)
 # and the .NET Framework 4.8 reference assemblies (NuGet package Microsoft.NETFramework.ReferenceAssemblies.net48).
@@ -41,6 +41,6 @@ $rel = Join-Path (Split-Path $PSScriptRoot -Parent) $(if ($Sign) { "release\sign
 New-Item -ItemType Directory -Force $rel | Out-Null
 $out = Join-Path $rel 'Metadata.icons.exe'
 $wpf = 'PresentationFramework', 'PresentationCore', 'WindowsBase', 'System.Xaml', 'System.Drawing', 'System.Web.Extensions' | ForEach-Object { "/reference:$ref\$_.dll" }
-Invoke-Csc ($common + @("/out:$out", '/win32manifest:app.manifest', "/resource:$launcher,launcher.exe", "/resource:app.ico,app.ico") + $wpf + (Get-ChildItem App\*.cs).FullName)
+Invoke-Csc ($common + @("/out:$out", '/win32manifest:app.manifest', "/resource:$launcher,launcher.exe", "/resource:app.ico,app.ico", "/resource:upscale.bin,upscale.bin", '/unsafe+') + $wpf + (Get-ChildItem App\*.cs).FullName)
 if ($Sign) { Set-Signature $out }
 Get-Item $out | ForEach-Object { '{0}  {1:N0} KB  SHA-256 {2}' -f $_.FullName, ($_.Length / 1KB), (Get-FileHash $_.FullName).Hash.ToLower() }

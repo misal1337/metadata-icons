@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -45,8 +46,10 @@ internal class MainWindow : Window
 	private readonly Image pngBig;
 	private readonly TextBlock pngBgInfo, pngInfo, pngStatus;
 	private readonly Button pngSaveBtn;
-	private readonly CheckBox pngRemove, pngInside, pngTrim, pngSquare, pngCentre;
+	private readonly CheckBox pngRemove, pngInside, pngTrim, pngSquare, pngCentre, pngKeep, pngUpscale;
 	private Img pngSource;
+	private Img pngUp;                        // pngSource upscaled 2× by AI, once asked for
+	private CancellationTokenSource pngUpRun; // the upscaling under way
 	private PngMaker.Result pngResult;
 	private string pngPath;
 	private readonly TextBlock pngSpaceVal;
@@ -174,7 +177,7 @@ internal class MainWindow : Window
       <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/><RowDefinition Height='*'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
       <TextBlock Grid.Row='0' Margin='0,0,0,16' TextWrapping='Wrap' Foreground='" + Theme.Text2 + @"'
         Text='Turns a PNG, ICO, WebP, AVIF, JPG or BMP picture into a PNG. It can remove a plain background, such as the white around a logo, trim the picture to what is left and make it square.'/>
-      <Border Grid.Row='1' CornerRadius='8' Background='{DynamicResource CardBrush}' BorderBrush='" + Theme.CardStroke + @"' BorderThickness='1' Padding='16' Height='322'>
+      <Border Grid.Row='1' CornerRadius='8' Background='{DynamicResource CardBrush}' BorderBrush='" + Theme.CardStroke + @"' BorderThickness='1' Padding='16' Height='386'>
         <Grid>
           <StackPanel x:Name='PngEmpty' VerticalAlignment='Center' HorizontalAlignment='Center'>
             <TextBlock Text='Drop a PNG, ICO, WebP, AVIF, JPG or BMP here' FontSize='16' HorizontalAlignment='Center'/>
@@ -202,6 +205,7 @@ internal class MainWindow : Window
               <CheckBox x:Name='PngTrim' Style='{StaticResource Check}' Content='Trim to the picture' IsChecked='True'/>
               <CheckBox x:Name='PngSquare' Style='{StaticResource Check}' Content='Make it square (adds transparent space)'/>
               <CheckBox x:Name='PngCentre' Style='{StaticResource Check}' Content='Centre a round logo (crops to a square)'/>
+              <CheckBox x:Name='PngKeep' Style='{StaticResource Check}' Content='Keep the original size (logo centred)'/>
               <StackPanel Orientation='Horizontal' Margin='0,4,0,0'>
                 <TextBlock Text='Space around' VerticalAlignment='Center' Margin='0,0,12,1'/>
                 <Button x:Name='PngSpaceLess' Style='{StaticResource Icon}' Width='32' ToolTip='Less space'>
@@ -212,6 +216,7 @@ internal class MainWindow : Window
                   <TextBlock Text='&#xE710;' FontFamily='" + Icons + @"' FontSize='12'/>
                 </Button>
               </StackPanel>
+              <CheckBox x:Name='PngUpscale' Style='{StaticResource Check}' Content='AI upscale 2× (smoother edges)' Margin='0,4,0,0'/>
               <TextBlock x:Name='PngBgInfo' Margin='0,12,0,0' TextWrapping='Wrap' Foreground='" + Theme.Text2 + @"'/>
             </StackPanel>
             <TextBlock x:Name='PngInfo' Grid.Row='1' Grid.ColumnSpan='2' Margin='0,12,0,0' Foreground='" + Theme.Text2 + @"' TextTrimming='CharacterEllipsis'/>
@@ -316,6 +321,8 @@ internal class MainWindow : Window
 		pngTrim = Find<CheckBox>("PngTrim");
 		pngSquare = Find<CheckBox>("PngSquare");
 		pngCentre = Find<CheckBox>("PngCentre");
+		pngKeep = Find<CheckBox>("PngKeep");
+		pngUpscale = Find<CheckBox>("PngUpscale");
 		pngSpaceVal = Find<TextBlock>("PngSpaceVal");
 		pngSpaceLess = Find<Button>("PngSpaceLess");
 		pngSpaceMore = Find<Button>("PngSpaceMore");
@@ -344,11 +351,13 @@ internal class MainWindow : Window
 		HoldToRepeat(pngSpaceLess, -SpaceStep);
 		HoldToRepeat(pngSpaceMore, SpaceStep);
 		SetSpace(0);
-		foreach (CheckBox cb in new[] { pngRemove, pngInside, pngTrim, pngSquare, pngCentre })
+		foreach (CheckBox cb in new[] { pngRemove, pngInside, pngTrim, pngSquare, pngCentre, pngUpscale })
 		{
 			cb.Checked += (s, e) => { PngEnable(); PngRedo(); };
 			cb.Unchecked += (s, e) => { PngEnable(); PngRedo(); };
 		}
+		pngKeep.Checked += (s, e) => PngShow();
+		pngKeep.Unchecked += (s, e) => PngShow();
 		lookBtn.Click += (s, e) => { ShowLookTicks(); lookPopup.PlacementTarget = lookBtn; lookPopup.IsOpen = true; };
 		Find<Button>("LookMica").Click += (s, e) => PickBackdrop(Theme.Mica);
 		Find<Button>("LookAcrylic").Click += (s, e) => PickBackdrop(Theme.Acrylic);
@@ -434,6 +443,8 @@ internal class MainWindow : Window
 		{
 			pngSource = PngMaker.LoadLargest(path);
 			pngPath = path;
+			pngUp = null;
+			pngUpRun?.Cancel();
 		}
 		catch (Exception ex)
 		{
@@ -508,20 +519,77 @@ internal class MainWindow : Window
 	private void PngRedo()
 	{
 		if (pngSource == null) return;
+		Img src = pngSource;
+		if (pngUpscale.IsChecked == true)
+		{
+			if (pngUp == null) { PngUpscale(); return; } // comes back here when done
+			src = pngUp;
+		}
+		else pngUpRun?.Cancel();
 		var o = new PngMaker.Options { Remove = pngRemove.IsChecked == true, Inside = pngInside.IsChecked == true, Trim = pngTrim.IsChecked == true, Square = pngSquare.IsChecked == true, Centre = pngCentre.IsChecked == true };
-		pngBase = PngMaker.Make(pngSource, o);
+		// background removal on the upscaled picture: its soft edges are worked out at the finer size
+		pngBase = PngMaker.Make(src, o);
 		PngShow();
+	}
+
+	/// <summary>Upscales the picture 2× by AI in the background (a few seconds), showing progress, then redoes the PNG.</summary>
+	private async void PngUpscale()
+	{
+		if (pngUpRun != null) return;
+		Img source = pngSource;
+		if (Math.Max(source.W, source.H) > Upscaler.MaxSide)
+		{
+			pngUpscale.IsChecked = false;
+			SetStatus(pngStatus, "The picture is already " + source.W + " × " + source.H + ", so it isn't upscaled (up to " + Upscaler.MaxSide + " px).");
+			return;
+		}
+		var run = new CancellationTokenSource();
+		pngUpRun = run;
+		pngSaveBtn.IsEnabled = false;
+		SetStatus(pngStatus, "AI upscaling… 0%");
+		int shown = 0;
+		var watch = System.Diagnostics.Stopwatch.StartNew();
+		Img big = null;
+		string error = null;
+		try
+		{
+			big = await Task.Run(() => Upscaler.Up2(source, f =>
+			{
+				int pc = (int)(f * 100);
+				if (pc == shown) return;
+				shown = pc;
+				Dispatcher.BeginInvoke(new Action(() => { if (pngUpRun == run && !run.IsCancellationRequested) SetStatus(pngStatus, "AI upscaling… " + pc + "%"); }));
+			}, run.Token));
+		}
+		catch (OperationCanceledException) { }
+		catch (Exception ex) { error = "Couldn't upscale: " + ex.Message; }
+		pngUpRun = null;
+		run.Dispose();
+		pngSaveBtn.IsEnabled = pngSource != null;
+		if (source != pngSource) { if (pngUpscale.IsChecked == true) PngRedo(); return; } // another picture came meanwhile
+		if (error != null)
+		{
+			pngUpscale.IsChecked = false;
+			SetStatus(pngStatus, error);
+			return;
+		}
+		if (big == null) { SetStatus(pngStatus, null); return; } // unticked meanwhile
+		pngUp = big;
+		PngRedo();
+		SetStatus(pngStatus, "Upscaled 2× by AI in " + watch.Elapsed.TotalSeconds.ToString("0.0") + " s.");
 	}
 
 	private void PngShow()
 	{
 		if (pngBase == null) return;
 		bool remove = pngRemove.IsChecked == true;
-		pngResult = PngMaker.WithSpace(pngBase, pngSpace);
+		pngResult = PngMaker.WithSpace(pngBase, pngSpace, pngKeep.IsChecked == true);
 		// shown pixel for pixel, made smaller only when it doesn't fit
 		double unit = 1.0 / VisualTreeHelper.GetDpi(this).DpiScaleX;
 		BitmapSourceAt(pngResult.Image, unit);
-		pngInfo.Text = System.IO.Path.GetFileName(pngPath) + " · " + pngResult.SourceW + " × " + pngResult.SourceH
+		bool up = pngResult.SourceW != pngSource.W;
+		pngInfo.Text = System.IO.Path.GetFileName(pngPath) + " · " + pngSource.W + " × " + pngSource.H
+			+ (up ? " → AI 2× " + pngResult.SourceW + " × " + pngResult.SourceH : "")
 			+ " → PNG " + pngResult.Image.W + " × " + pngResult.Image.H
 			+ (pngResult.Image.W != pngResult.ContentW || pngResult.Image.H != pngResult.ContentH
 				? ", picture " + pngResult.ContentW + " × " + pngResult.ContentH + " centred" : "");

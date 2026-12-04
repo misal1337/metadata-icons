@@ -41,6 +41,12 @@ Turns a PNG, ICO, WebP, AVIF, JPG or BMP picture (or GIF, TIFF) into a PNG. From
   outline it centres on the whole logo. Works with the background kept too; new space then gets that colour.
 - **Space around:** makes the PNG bigger, in steps of 2% up to +200% (hold − or + to keep going), with the picture centred at its own pixel size
   and the new space transparent, so the logo takes up less of the picture.
+- **Keep the original size:** the PNG stays at least as big as the original picture (square: its longer side
+  both ways), with the logo centred, so a picture viewer shows it at the same size as the original.
+- **AI upscale 2×:** for small pictures. Doubles the width and height with a neural network made for flat
+  artwork ([Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN)'s compact animevideov3 model, built in and run on
+  the CPU, a few seconds), then removes the background at that size, so curved edges come out smooth instead of
+  stair-stepped. Pictures over 2048 px aren't upscaled.
 
 The preview shows the result on a checkerboard; **Save PNG…** writes it.
 
@@ -70,7 +76,7 @@ category. **Uninstall** removes it and puts the original command back. Windows a
 | `--fix` | open the window on the Wizard fix page |
 | `--png-maker [picture]` | open the window on the .png maker page (with the picture loaded) |
 | `--icon in.png out.ico` | make an icon without the window (exit code 0: the wizard accepts it) |
-| `--png in.jpg out.png [--inside] [--no-trim] [--keep-background] [--square] [--centre] [--space N]` | make a PNG without the window, background removed and trimmed unless told otherwise; `--space 50` adds 50% transparent space |
+| `--png in.jpg out.png [--inside] [--no-trim] [--keep-background] [--square] [--centre] [--space N] [--keep-size] [--upscale]` | make a PNG without the window, background removed and trimmed unless told otherwise; `--space 50` adds 50% transparent space; `--upscale` = AI upscale 2× |
 | `--install` / `--uninstall` | install or remove the wizard fix (asks for admin rights) |
 
 ## Build
@@ -83,3 +89,29 @@ Not affiliated with Microsoft. The wizard itself isn't included; install it from
 ## Licence
 
 [MIT](LICENSE).
+
+The AI upscale uses the realesr-animevideov3 weights from Real-ESRGAN (`Source\upscale.bin`, converted to 16-bit
+floats), under this licence:
+
+> BSD 3-Clause License
+>
+> Copyright (c) 2021, Xintao Wang
+> All rights reserved.
+>
+> Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
+> following conditions are met:
+>
+> 1. Redistributions of source code must retain the above copyright notice, this list of conditions and the
+>    following disclaimer.
+> 2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the
+>    following disclaimer in the documentation and/or other materials provided with the distribution.
+> 3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote
+>    products derived from this software without specific prior written permission.
+>
+> THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+> INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+> DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+> SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+> SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+> WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+> OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
