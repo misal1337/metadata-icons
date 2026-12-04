@@ -19,6 +19,7 @@ internal static class PngMaker
 		public bool Inside;
 		public bool Trim = true;
 		public bool Square;           // pad the shorter side with transparency so the PNG is square
+		public bool Centre;           // square, centred on the biggest shape (a circle logo's circle), blank space cropped
 		public int Space;             // transparent space added around the picture, in % of its width and height
 	}
 
@@ -30,6 +31,7 @@ internal static class PngMaker
 		public bool Removed;          // a background was taken out
 		public bool AlreadyClear;     // the picture's edge was already transparent
 		public byte BgR, BgG, BgB;
+		public bool Round;            // Centre found a round outline and centred on it
 		public int InsideLeft;        // enclosed pixels of the background colour that were kept (see Options.Inside)
 	}
 
@@ -43,10 +45,17 @@ internal static class PngMaker
 		Img img = new Img(src.W, src.H);
 		Buffer.BlockCopy(src.Px, 0, img.Px, 0, src.Px.Length);
 		if (o.Remove) RemoveBackground(img, o.Inside, r);
-		if (o.Trim) img = Trim(img);
-		r.ContentW = img.W;
-		r.ContentH = img.H;
-		if (o.Square) img = MakeSquare(img);
+		if (o.Centre)
+		{
+			img = CentreOnMain(img, r); // crops and squares by itself
+		}
+		else
+		{
+			if (o.Trim) img = Trim(img);
+			r.ContentW = img.W;
+			r.ContentH = img.H;
+			if (o.Square) img = MakeSquare(img);
+		}
 		if (o.Space > 0) img = AddSpace(img, o.Space);
 		r.Image = img;
 		return r;
@@ -276,8 +285,236 @@ internal static class PngMaker
 		return new Result
 		{
 			Image = AddSpace(r.Image, percent), SourceW = r.SourceW, SourceH = r.SourceH, ContentW = r.ContentW, ContentH = r.ContentH,
-			Removed = r.Removed, AlreadyClear = r.AlreadyClear, InsideLeft = r.InsideLeft, BgR = r.BgR, BgG = r.BgG, BgB = r.BgB,
+			Removed = r.Removed, AlreadyClear = r.AlreadyClear, InsideLeft = r.InsideLeft, Round = r.Round, BgR = r.BgR, BgG = r.BgG, BgB = r.BgB,
 		};
+	}
+
+	/// <summary>
+	/// A square centred on the biggest shape: for a circle logo, exactly on the circle. Blank space is cropped; the
+	/// square is still big enough for every other visible part (a ™ beside the circle), so nothing is cut off.
+	/// Works on a transparent background (visible = not see-through) and on a kept plain one (visible = not the
+	/// edge colour; any space added is filled with that colour).
+	/// </summary>
+	private static Img CentreOnMain(Img img, Result r)
+	{
+		int w = img.W, h = img.H, n = w * h;
+		byte[] p = img.Px;
+
+		// what's visible, and what to fill new space with
+		var edge = new List<int>();
+		for (int x = 0; x < w; x++) { edge.Add(x); edge.Add((h - 1) * w + x); }
+		for (int y = 1; y < h - 1; y++) { edge.Add(y * w); edge.Add(y * w + w - 1); }
+		bool clear = edge.Count(i => p[i * 4 + 3] < 128) * 2 > edge.Count;
+		var visible = new bool[n];
+		byte[] fill = { 0, 0, 0, 0 };
+		if (clear)
+		{
+			for (int i = 0; i < n; i++) visible[i] = p[i * 4 + 3] > 8;
+		}
+		else
+		{
+			var count = new Dictionary<int, int>();
+			foreach (int i in edge)
+			{
+				int key = p[i * 4] | p[i * 4 + 1] << 8 | p[i * 4 + 2] << 16;
+				count.TryGetValue(key, out int c);
+				count[key] = c + 1;
+			}
+			int bgKey = count.OrderByDescending(kv => kv.Value).First().Key;
+			fill = new byte[] { (byte)bgKey, (byte)(bgKey >> 8), (byte)(bgKey >> 16), 255 };
+			for (int i = 0; i < n; i++)
+			{
+				int dd = Math.Max(Math.Abs(p[i * 4] - fill[0]), Math.Max(Math.Abs(p[i * 4 + 1] - fill[1]), Math.Abs(p[i * 4 + 2] - fill[2])));
+				visible[i] = dd > 32 && p[i * 4 + 3] > 8;
+			}
+		}
+
+		// the visible parts, with the bounds of each; specks don't count
+		var label = new int[n];
+		var boxes = new List<int[]> { null }; // x0, y0, x1, y1, size
+		var stack = new Stack<int>();
+		for (int s = 0; s < n; s++)
+		{
+			if (!visible[s] || label[s] != 0) continue;
+			int id = boxes.Count;
+			var b = new[] { w, h, -1, -1, 0 };
+			label[s] = id;
+			stack.Push(s);
+			while (stack.Count > 0)
+			{
+				int i = stack.Pop(), x = i % w, y = i / w;
+				b[4]++;
+				if (x < b[0]) b[0] = x;
+				if (y < b[1]) b[1] = y;
+				if (x > b[2]) b[2] = x;
+				if (y > b[3]) b[3] = y;
+				for (int dy = -1; dy <= 1; dy++)
+					for (int dx = -1; dx <= 1; dx++)
+					{
+						int xx = x + dx, yy = y + dy;
+						if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+						int j = yy * w + xx;
+						if (visible[j] && label[j] == 0) { label[j] = id; stack.Push(j); }
+					}
+			}
+			boxes.Add(b);
+		}
+		if (boxes.Count == 1) return img; // nothing visible
+		int limit = Math.Max(3, Math.Min(64, boxes.Skip(1).Max(b => b[4]) / 1000));
+		var parts = boxes.Skip(1).Where(b => b[4] >= limit).ToList();
+		int ax0 = parts.Min(b => b[0]), ay0 = parts.Min(b => b[1]), ax1 = parts.Max(b => b[2]), ay1 = parts.Max(b => b[3]);
+
+		// the centre: the round outline's centre when there is one, else the middle of everything visible
+		double cx, cy;
+		double[] circle = FitOutline(visible, label, boxes, limit, w, h);
+		r.Round = circle != null;
+		if (circle != null)
+		{
+			cx = circle[0]; cy = circle[1];
+			r.ContentW = r.ContentH = (int)Math.Round(circle[2] * 2);
+		}
+		else
+		{
+			cx = (ax0 + ax1 + 1) / 2.0; cy = (ay0 + ay1 + 1) / 2.0;
+			r.ContentW = ax1 - ax0 + 1;
+			r.ContentH = ay1 - ay0 + 1;
+		}
+		double half = Math.Max(Math.Max(cx - ax0, ax1 + 1 - cx), Math.Max(cy - ay0, ay1 + 1 - cy));
+		if (circle != null) half = Math.Max(half, circle[2]);
+		half += 1; // the faint anti-aliased rim just outside what counted as visible
+
+		int side = (int)Math.Ceiling(half * 2);
+		int ox = (int)Math.Round(cx - side / 2.0), oy = (int)Math.Round(cy - side / 2.0);
+		var o = new Img(side, side);
+		for (int y = 0; y < side; y++)
+			for (int x = 0; x < side; x++)
+			{
+				int sx = ox + x, sy = oy + y, di = (y * side + x) * 4;
+				if (sx >= 0 && sy >= 0 && sx < w && sy < h)
+					Buffer.BlockCopy(p, (sy * w + sx) * 4, o.Px, di, 4);
+				else
+					Buffer.BlockCopy(fill, 0, o.Px, di, 4);
+			}
+		return o;
+	}
+
+	/// <summary>
+	/// Fits a circle to the logo's outer outline (visible pixels next to the space outside it). Points that don't
+	/// fit, such as a ™ or the gaps where stripes cut the circle, are dropped and the fit repeated. Returns
+	/// {cx, cy, radius} when most of the outline is round, else null.
+	/// </summary>
+	private static double[] FitOutline(bool[] visible, int[] label, List<int[]> boxes, int limit, int w, int h)
+	{
+		int n = w * h;
+		// outside: the not-visible space reachable from the picture's edge
+		var outside = new bool[n];
+		var queue = new Queue<int>();
+		for (int i = 0; i < n; i++)
+		{
+			int x = i % w, y = i / w;
+			if ((x == 0 || y == 0 || x == w - 1 || y == h - 1) && !visible[i]) { outside[i] = true; queue.Enqueue(i); }
+		}
+		while (queue.Count > 0)
+		{
+			int i = queue.Dequeue(), x = i % w, y = i / w;
+			foreach (int j in new[] { x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1 })
+				if (j >= 0 && !outside[j] && !visible[j]) { outside[j] = true; queue.Enqueue(j); }
+		}
+		var pts = new List<double[]>();
+		for (int i = 0; i < n; i++)
+		{
+			if (!visible[i] || boxes[label[i]][4] < limit) continue;
+			int x = i % w, y = i / w;
+			if ((x > 0 && outside[i - 1]) || (x < w - 1 && outside[i + 1]) || (y > 0 && outside[i - w]) || (y < h - 1 && outside[i + w]))
+				pts.Add(new double[] { x + 0.5, y + 0.5 });
+		}
+		if (pts.Count < 24) return null;
+
+		// RANSAC: circles through 3 random outline points; the best covers the most of its ring (in 72 steps of 5°),
+		// weighted by its size, so the logo's outer circle wins over stripe edges, a ™ or the round letters inside
+		var rnd = new Random(1);
+		double minR = Math.Max(8, Math.Min(w, h) * 0.08);
+		double[] best = null;
+		double bestScore = 0;
+		for (int it = 0; it < 600; it++)
+		{
+			double[] a = pts[rnd.Next(pts.Count)], b = pts[rnd.Next(pts.Count)], c3 = pts[rnd.Next(pts.Count)];
+			double[] c = Through(a, b, c3);
+			if (c == null || c[2] < minR || c[2] > Math.Max(w, h)) continue;
+			int bins = Coverage(pts, c, out _);
+			double score = bins * c[2];
+			if (score > bestScore) { bestScore = score; best = c; }
+		}
+		if (best == null) return null;
+
+		// refine on its points, then judge: round when its points cover at least 60% of the ring
+		for (int k = 0; k < 3; k++)
+		{
+			Coverage(pts, best, out List<double[]> on);
+			double[] f = on.Count >= 24 ? FitCircle(on) : null;
+			if (f == null) break;
+			best = f;
+		}
+		return Coverage(pts, best, out _) >= 43 ? best : null;
+	}
+
+	/// <summary>How many of 72 five-degree steps of the circle have an outline point on it (within 1% or 1.5 px).</summary>
+	private static int Coverage(List<double[]> pts, double[] c, out List<double[]> on)
+	{
+		double tolPx = Math.Max(1.5, c[2] * 0.01);
+		var bins = new bool[72];
+		on = new List<double[]>();
+		foreach (double[] q in pts)
+		{
+			double dx = q[0] - c[0], dy = q[1] - c[1];
+			if (Math.Abs(Math.Sqrt(dx * dx + dy * dy) - c[2]) > tolPx) continue;
+			on.Add(q);
+			bins[(int)((Math.Atan2(dy, dx) + Math.PI) / (2 * Math.PI) * 72) % 72] = true;
+		}
+		return bins.Count(x => x);
+	}
+
+	/// <summary>The circle through three points, or null when they're (nearly) in a line.</summary>
+	private static double[] Through(double[] a, double[] b, double[] c)
+	{
+		double d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+		if (Math.Abs(d) < 1e-6) return null;
+		double a2 = a[0] * a[0] + a[1] * a[1], b2 = b[0] * b[0] + b[1] * b[1], c2 = c[0] * c[0] + c[1] * c[1];
+		double ux = (a2 * (b[1] - c[1]) + b2 * (c[1] - a[1]) + c2 * (a[1] - b[1])) / d;
+		double uy = (a2 * (c[0] - b[0]) + b2 * (a[0] - c[0]) + c2 * (b[0] - a[0])) / d;
+		return new[] { ux, uy, Math.Sqrt((a[0] - ux) * (a[0] - ux) + (a[1] - uy) * (a[1] - uy)) };
+	}
+
+	/// <summary>Least-squares circle through points (Kåsa): x² + y² + Dx + Ey + F = 0.</summary>
+	private static double[] FitCircle(List<double[]> pts)
+	{
+		double sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, sz = 0, sxz = 0, syz = 0;
+		int m = pts.Count;
+		foreach (double[] q in pts)
+		{
+			double x = q[0], y = q[1], z = x * x + y * y;
+			sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; sz += z; sxz += x * z; syz += y * z;
+		}
+		// [sxx sxy sx][D]   [-sxz]
+		// [sxy syy sy][E] = [-syz]
+		// [sx  sy  m ][F]   [-sz ]
+		double[,] a = { { sxx, sxy, sx, -sxz }, { sxy, syy, sy, -syz }, { sx, sy, m, -sz } };
+		for (int col = 0; col < 3; col++)
+		{
+			int piv = col;
+			for (int row = col + 1; row < 3; row++) if (Math.Abs(a[row, col]) > Math.Abs(a[piv, col])) piv = row;
+			if (Math.Abs(a[piv, col]) < 1e-9) return null;
+			for (int k = 0; k < 4; k++) { double t = a[col, k]; a[col, k] = a[piv, k]; a[piv, k] = t; }
+			for (int row = 0; row < 3; row++)
+			{
+				if (row == col) continue;
+				double f = a[row, col] / a[col, col];
+				for (int k = col; k < 4; k++) a[row, k] -= f * a[col, k];
+			}
+		}
+		double D = a[0, 3] / a[0, 0], E = a[1, 3] / a[1, 1], F = a[2, 3] / a[2, 2];
+		double cx = -D / 2, cy = -E / 2, rr = cx * cx + cy * cy - F;
+		return rr > 1 ? new[] { cx, cy, Math.Sqrt(rr) } : null;
 	}
 
 	/// <summary>A square transparent canvas the size of the longer side, with the picture centred (not scaled).</summary>

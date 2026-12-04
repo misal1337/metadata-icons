@@ -36,6 +36,9 @@ Turns a PNG, ICO, WebP, AVIF, JPG or BMP picture (or GIF, TIFF) into a PNG. From
 - **Trim to the picture:** cuts the PNG down to what's left.
 - **Make it square:** for a picture that isn't square, adds transparent space to the shorter side so the PNG is
   square, with the picture centred at its own size.
+- **Centre a round logo:** finds the logo's round outline (even when stripes or gaps break it up, or a ™ sits
+  beside it) and crops to a square centred exactly on it, keeping every other visible part. Without a round
+  outline it centres on the whole logo. Works with the background kept too; new space then gets that colour.
 - **Space around:** makes the PNG bigger, in steps of 2% up to +200% (hold − or + to keep going), with the picture centred at its own pixel size
   and the new space transparent, so the logo takes up less of the picture.
 
@@ -67,7 +70,7 @@ category. **Uninstall** removes it and puts the original command back. Windows a
 | `--fix` | open the window on the Wizard fix page |
 | `--png-maker [picture]` | open the window on the .png maker page (with the picture loaded) |
 | `--icon in.png out.ico` | make an icon without the window (exit code 0: the wizard accepts it) |
-| `--png in.jpg out.png [--inside] [--no-trim] [--keep-background] [--square] [--space N]` | make a PNG without the window, background removed and trimmed unless told otherwise; `--space 50` adds 50% transparent space |
+| `--png in.jpg out.png [--inside] [--no-trim] [--keep-background] [--square] [--centre] [--space N]` | make a PNG without the window, background removed and trimmed unless told otherwise; `--space 50` adds 50% transparent space |
 | `--install` / `--uninstall` | install or remove the wizard fix (asks for admin rights) |
 
 ## Build

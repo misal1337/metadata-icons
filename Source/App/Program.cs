@@ -7,7 +7,7 @@
 //   Metadata.icons.exe --fix                   the window, on the Wizard fix page
 //   Metadata.icons.exe --png-maker [picture]   the window, on the .png maker page (with the picture loaded)
 //   Metadata.icons.exe --icon in.png out.ico   make an icon without the window (exit 0 = the wizard accepts it)
-//   Metadata.icons.exe --png in.jpg out.png [--inside] [--no-trim] [--keep-background] [--square] [--space N]
+//   Metadata.icons.exe --png in.jpg out.png [--inside] [--no-trim] [--keep-background] [--square] [--centre] [--space N]
 //                                              a PNG with the background removed, without the window
 //   Metadata.icons.exe --install | --uninstall the wizard fix (asks for admin rights)
 using System;
@@ -118,6 +118,7 @@ internal static class Program
 							else if (f == "--inside") o.Inside = true;
 							else if (f == "--no-trim") o.Trim = false;
 							else if (f == "--square") o.Square = true;
+							else if (f == "--centre" || f == "--center") o.Centre = true;
 							else if (f == "--space" && j + 1 < args.Length && int.TryParse(args[j + 1], out int sp)) { o.Space = Math.Max(0, Math.Min(1000, sp)); j++; }
 						}
 						PngMaker.Save(PngMaker.Make(PngMaker.LoadLargest(args[i + 1]), o).Image, args[i + 2]);

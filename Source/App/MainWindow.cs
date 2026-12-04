@@ -45,7 +45,7 @@ internal class MainWindow : Window
 	private readonly Image pngBig;
 	private readonly TextBlock pngBgInfo, pngInfo, pngStatus;
 	private readonly Button pngSaveBtn;
-	private readonly CheckBox pngRemove, pngInside, pngTrim, pngSquare;
+	private readonly CheckBox pngRemove, pngInside, pngTrim, pngSquare, pngCentre;
 	private Img pngSource;
 	private PngMaker.Result pngResult;
 	private string pngPath;
@@ -201,6 +201,7 @@ internal class MainWindow : Window
               <CheckBox x:Name='PngInside' Style='{StaticResource Check}' Content='Also inside shapes (holes in letters)' Margin='28,0,0,0'/>
               <CheckBox x:Name='PngTrim' Style='{StaticResource Check}' Content='Trim to the picture' IsChecked='True'/>
               <CheckBox x:Name='PngSquare' Style='{StaticResource Check}' Content='Make it square (adds transparent space)'/>
+              <CheckBox x:Name='PngCentre' Style='{StaticResource Check}' Content='Centre a round logo (crops to a square)'/>
               <StackPanel Orientation='Horizontal' Margin='0,4,0,0'>
                 <TextBlock Text='Space around' VerticalAlignment='Center' Margin='0,0,12,1'/>
                 <Button x:Name='PngSpaceLess' Style='{StaticResource Icon}' Width='32' ToolTip='Less space'>
@@ -314,6 +315,7 @@ internal class MainWindow : Window
 		pngInside = Find<CheckBox>("PngInside");
 		pngTrim = Find<CheckBox>("PngTrim");
 		pngSquare = Find<CheckBox>("PngSquare");
+		pngCentre = Find<CheckBox>("PngCentre");
 		pngSpaceVal = Find<TextBlock>("PngSpaceVal");
 		pngSpaceLess = Find<Button>("PngSpaceLess");
 		pngSpaceMore = Find<Button>("PngSpaceMore");
@@ -342,10 +344,10 @@ internal class MainWindow : Window
 		HoldToRepeat(pngSpaceLess, -SpaceStep);
 		HoldToRepeat(pngSpaceMore, SpaceStep);
 		SetSpace(0);
-		foreach (CheckBox cb in new[] { pngRemove, pngInside, pngTrim, pngSquare })
+		foreach (CheckBox cb in new[] { pngRemove, pngInside, pngTrim, pngSquare, pngCentre })
 		{
-			cb.Checked += (s, e) => { pngInside.IsEnabled = pngRemove.IsChecked == true; PngRedo(); };
-			cb.Unchecked += (s, e) => { pngInside.IsEnabled = pngRemove.IsChecked == true; PngRedo(); };
+			cb.Checked += (s, e) => { PngEnable(); PngRedo(); };
+			cb.Unchecked += (s, e) => { PngEnable(); PngRedo(); };
 		}
 		lookBtn.Click += (s, e) => { ShowLookTicks(); lookPopup.PlacementTarget = lookBtn; lookPopup.IsOpen = true; };
 		Find<Button>("LookMica").Click += (s, e) => PickBackdrop(Theme.Mica);
@@ -496,10 +498,17 @@ internal class MainWindow : Window
 		return "Couldn't read " + System.IO.Path.GetFileName(path) + ": " + ex.Message;
 	}
 
+	private void PngEnable()
+	{
+		pngInside.IsEnabled = pngRemove.IsChecked == true;
+		// centring crops and squares by itself
+		pngTrim.IsEnabled = pngSquare.IsEnabled = pngCentre.IsChecked != true;
+	}
+
 	private void PngRedo()
 	{
 		if (pngSource == null) return;
-		var o = new PngMaker.Options { Remove = pngRemove.IsChecked == true, Inside = pngInside.IsChecked == true, Trim = pngTrim.IsChecked == true, Square = pngSquare.IsChecked == true };
+		var o = new PngMaker.Options { Remove = pngRemove.IsChecked == true, Inside = pngInside.IsChecked == true, Trim = pngTrim.IsChecked == true, Square = pngSquare.IsChecked == true, Centre = pngCentre.IsChecked == true };
 		pngBase = PngMaker.Make(pngSource, o);
 		PngShow();
 	}
@@ -528,6 +537,10 @@ internal class MainWindow : Window
 			if (pngInside.IsChecked != true && pngResult.InsideLeft > 16 && pngResult.InsideLeft * 2000L > (long)pngResult.SourceW * pngResult.SourceH)
 				pngBgInfo.Text += " Some areas inside the shapes have that colour too: tick Also inside shapes to clear them.";
 		}
+		if (pngCentre.IsChecked == true)
+			pngBgInfo.Text = (pngBgInfo.Text + (pngResult.Round
+				? " Centred on the round outline (" + pngResult.ContentW + " px across)."
+				: " No round outline found, so it's centred on the whole logo.")).Trim();
 		SetStatus(pngStatus, null);
 	}
 
