@@ -125,29 +125,47 @@ internal static class PngMaker
 		if (!r.Removed) return;
 
 		// the soft edge: foreground pixels within 2 px of the background are un-mixed from it, measured against
-		// the strongest foreground pixel within 3 px
-		var newA = new byte[n];
-		var newC = new byte[n * 3];
+		// the strongest solid ("core") foreground pixel within 4 px, or, with none that close, a typical core pixel
 		var soft = new bool[n];
 		for (int y = 0; y < h; y++)
 			for (int x = 0; x < w; x++)
 			{
 				int i = y * w + x;
-				if (bgMask[i] || !NearBackground(bgMask, w, h, x, y, 2)) continue;
+				if (!bgMask[i] && NearBackground(bgMask, w, h, x, y, 2)) soft[i] = true;
+			}
+		var core = new List<int>();
+		for (int i = 0; i < n; i++)
+			if (!bgMask[i] && !soft[i]) core.Add(d[i]);
+		core.Sort();
+		int typical = core.Count > 0 ? core[core.Count / 2] : 255;
+
+		var newA = new byte[n];
+		var newC = new byte[n * 3];
+		for (int y = 0; y < h; y++)
+			for (int x = 0; x < w; x++)
+			{
+				int i = y * w + x;
+				if (!soft[i]) continue;
 				int dRef = 0;
-				for (int yy = Math.Max(0, y - 3); yy <= Math.Min(h - 1, y + 3); yy++)
-					for (int xx = Math.Max(0, x - 3); xx <= Math.Min(w - 1, x + 3); xx++)
+				for (int yy = Math.Max(0, y - 4); yy <= Math.Min(h - 1, y + 4); yy++)
+					for (int xx = Math.Max(0, x - 4); xx <= Math.Min(w - 1, x + 4); xx++)
 					{
 						int j = yy * w + xx;
-						if (!bgMask[j] && d[j] > dRef) dRef = d[j];
+						if (!bgMask[j] && !soft[j] && d[j] > dRef) dRef = d[j];
 					}
-				double alpha = dRef > 0 ? Math.Min(1.0, (double)d[i] / dRef) : 1.0;
-				if (alpha > 0.92) alpha = 1.0; // solid colour with a little noise stays solid
-				soft[i] = true;
+				if (dRef == 0) dRef = typical;
+				dRef = Math.Max(dRef, d[i]);
+				// the colour is un-mixed with the true mix ratio; the opacity also fades to nothing at the tolerance,
+				// so noise just past it (JPEG specks beside an edge) disappears instead of staying almost solid
+				double mix = Math.Min(1.0, (double)d[i] / dRef);
+				double alpha = dRef > tol ? Math.Max(0.0, Math.Min(1.0, (double)(d[i] - tol) / (dRef - tol))) : mix;
+				alpha = Math.Max(alpha, mix * mix); // keeps genuine anti-aliasing from getting thinner
+				if (alpha > 0.92) alpha = 1.0;      // solid colour with a little noise stays solid
+				if (alpha < 0.06) alpha = 0.0;
 				newA[i] = (byte)Math.Round(alpha * p[i * 4 + 3]);
-				newC[i * 3] = Unmix(p[i * 4], bb, alpha);
-				newC[i * 3 + 1] = Unmix(p[i * 4 + 1], bg, alpha);
-				newC[i * 3 + 2] = Unmix(p[i * 4 + 2], br, alpha);
+				newC[i * 3] = Unmix(p[i * 4], bb, mix);
+				newC[i * 3 + 1] = Unmix(p[i * 4 + 1], bg, mix);
+				newC[i * 3 + 2] = Unmix(p[i * 4 + 2], br, mix);
 			}
 
 		for (int i = 0; i < n; i++)
@@ -165,6 +183,46 @@ internal static class PngMaker
 				if (newA[i] == 0) p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = 0;
 			}
 		}
+		RemoveSpecks(img);
+	}
+
+	/// <summary>
+	/// Clears specks: tiny islands of visible pixels cut off from the rest, such as JPEG noise next to an edge.
+	/// An island counts as a speck when it's smaller than 0.1% of the biggest one (at least 3, at most 64 pixels).
+	/// </summary>
+	private static void RemoveSpecks(Img img)
+	{
+		int w = img.W, h = img.H, n = w * h;
+		byte[] p = img.Px;
+		var label = new int[n];
+		var sizes = new List<int> { 0 };
+		var stack = new Stack<int>();
+		for (int s = 0; s < n; s++)
+		{
+			if (label[s] != 0 || p[s * 4 + 3] == 0) continue;
+			int id = sizes.Count, size = 0;
+			label[s] = id;
+			stack.Push(s);
+			while (stack.Count > 0)
+			{
+				int i = stack.Pop(), x = i % w, y = i / w;
+				size++;
+				for (int dy = -1; dy <= 1; dy++)
+					for (int dx = -1; dx <= 1; dx++)
+					{
+						int xx = x + dx, yy = y + dy;
+						if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+						int j = yy * w + xx;
+						if (label[j] == 0 && p[j * 4 + 3] != 0) { label[j] = id; stack.Push(j); }
+					}
+			}
+			sizes.Add(size);
+		}
+		if (sizes.Count <= 2) return;
+		int limit = Math.Max(3, Math.Min(64, sizes.Max() / 1000));
+		for (int i = 0; i < n; i++)
+			if (label[i] != 0 && sizes[label[i]] < limit)
+				p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = p[i * 4 + 3] = 0;
 	}
 
 	private static bool NearBackground(bool[] bgMask, int w, int h, int x, int y, int radius)
