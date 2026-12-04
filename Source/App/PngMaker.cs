@@ -160,22 +160,25 @@ internal static class PngMaker
 			{
 				int i = y * w + x;
 				if (!soft[i]) continue;
-				int dRef = 0;
+				int dRef = 0, nearest = int.MaxValue;
 				for (int yy = Math.Max(0, y - 4); yy <= Math.Min(h - 1, y + 4); yy++)
 					for (int xx = Math.Max(0, x - 4); xx <= Math.Min(w - 1, x + 4); xx++)
 					{
 						int j = yy * w + xx;
-						if (!bgMask[j] && !soft[j] && d[j] > dRef) dRef = d[j];
+						if (bgMask[j] || soft[j]) continue;
+						if (d[j] > dRef) dRef = d[j];
+						nearest = Math.Min(nearest, Math.Max(Math.Abs(xx - x), Math.Abs(yy - y)));
 					}
+				bool besideSolid = nearest <= 3; // beside solid logo: a real anti-aliased edge
 				if (dRef == 0) dRef = typical;
 				dRef = Math.Max(dRef, d[i]);
-				// the colour is un-mixed with the true mix ratio; the opacity also fades to nothing at the tolerance,
-				// so noise just past it (JPEG specks beside an edge) disappears instead of staying almost solid
+				// the colour is un-mixed with the true mix ratio. On a real edge the opacity is that same ratio, so the
+				// PNG over the old background gives back the original exactly; a stray pixel with no solid logo beside
+				// it (JPEG noise) also fades to nothing at the tolerance, so it doesn't stay as a visible speck
 				double mix = Math.Min(1.0, (double)d[i] / dRef);
-				double alpha = dRef > tol ? Math.Max(0.0, Math.Min(1.0, (double)(d[i] - tol) / (dRef - tol))) : mix;
-				alpha = Math.Max(alpha, mix * mix); // keeps genuine anti-aliasing from getting thinner
-				if (alpha > 0.92) alpha = 1.0;      // solid colour with a little noise stays solid
-				if (alpha < 0.06) alpha = 0.0;
+				double alpha = besideSolid || dRef <= tol ? mix : Math.Max(0.0, Math.Min(1.0, (double)(d[i] - tol) / (dRef - tol)));
+				if (alpha > 0.97) alpha = 1.0; // solid colour with a little noise stays solid
+				if (alpha < 0.04) alpha = 0.0;
 				newA[i] = (byte)Math.Round(alpha * p[i * 4 + 3]);
 				newC[i * 3] = Unmix(p[i * 4], bb, mix);
 				newC[i * 3 + 1] = Unmix(p[i * 4 + 1], bg, mix);
