@@ -173,11 +173,11 @@ internal class MainWindow : Window
     <Grid x:Name='PngPage' Visibility='Hidden'>
       <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/><RowDefinition Height='*'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
       <TextBlock Grid.Row='0' Margin='0,0,0,16' TextWrapping='Wrap' Foreground='" + Theme.Text2 + @"'
-        Text='Turns an ICO, WebP, JPG or BMP picture into a PNG. It can remove a plain background, such as the white around a logo, and trim the picture to what is left.'/>
+        Text='Turns a PNG, ICO, WebP, JPG or BMP picture into a PNG. It can remove a plain background, such as the white around a logo, and trim the picture to what is left.'/>
       <Border Grid.Row='1' CornerRadius='8' Background='{DynamicResource CardBrush}' BorderBrush='" + Theme.CardStroke + @"' BorderThickness='1' Padding='16' Height='322'>
         <Grid>
           <StackPanel x:Name='PngEmpty' VerticalAlignment='Center' HorizontalAlignment='Center'>
-            <TextBlock Text='Drop an ICO, WebP, JPG or BMP here' FontSize='16' HorizontalAlignment='Center'/>
+            <TextBlock Text='Drop a PNG, ICO, WebP, JPG or BMP here' FontSize='16' HorizontalAlignment='Center'/>
             <TextBlock Text='or choose Open' Foreground='" + Theme.Text2 + @"' Margin='0,4,0,0' HorizontalAlignment='Center'/>
           </StackPanel>
           <Grid x:Name='PngLoaded' Visibility='Collapsed'>
@@ -419,7 +419,7 @@ internal class MainWindow : Window
 		var dlg = new OpenFileDialog
 		{
 			Title = "Choose a picture",
-			Filter = "ICO, WebP, JPG or BMP (*.ico;*.webp;*.jpg;*.jpeg;*.bmp)|*.ico;*.webp;*.jpg;*.jpeg;*.bmp|All pictures (*.ico;*.webp;*.jpg;*.jpeg;*.bmp;*.png;*.gif;*.tif;*.tiff)|*.ico;*.webp;*.jpg;*.jpeg;*.bmp;*.png;*.gif;*.tif;*.tiff",
+			Filter = "PNG, ICO, WebP, JPG or BMP (*.png;*.ico;*.webp;*.jpg;*.jpeg;*.bmp)|*.png;*.ico;*.webp;*.jpg;*.jpeg;*.bmp|All pictures (*.ico;*.webp;*.jpg;*.jpeg;*.bmp;*.png;*.gif;*.tif;*.tiff)|*.ico;*.webp;*.jpg;*.jpeg;*.bmp;*.png;*.gif;*.tif;*.tiff",
 		};
 		if (dlg.ShowDialog(this) == true) PngLoad(dlg.FileName);
 	}

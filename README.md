@@ -26,7 +26,7 @@ checked with the wizard's own icon check. WebP needs Microsoft's *Webp Image Ext
 
 ## .png maker
 
-Turns an ICO, WebP, JPG or BMP picture (or PNG, GIF, TIFF) into a PNG. From an ICO it takes the largest image.
+Turns a PNG, ICO, WebP, JPG or BMP picture (or GIF, TIFF) into a PNG. From an ICO it takes the largest image.
 
 - **Remove the background:** the most common colour along the picture's edge (white around a logo, for example)
   becomes transparent wherever it touches the edge. The anti-aliased pixels along the cut are un-mixed from the
