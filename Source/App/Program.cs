@@ -5,7 +5,10 @@
 //   Metadata.icons.exe                         the window
 //   Metadata.icons.exe picture.png             the window, with the picture loaded
 //   Metadata.icons.exe --fix                   the window, on the Wizard fix page
+//   Metadata.icons.exe --png-maker [picture]   the window, on the .png maker page (with the picture loaded)
 //   Metadata.icons.exe --icon in.png out.ico   make an icon without the window (exit 0 = the wizard accepts it)
+//   Metadata.icons.exe --png in.jpg out.png [--inside] [--no-trim] [--keep-background]
+//                                              a PNG with the background removed, without the window
 //   Metadata.icons.exe --install | --uninstall the wizard fix (asks for admin rights)
 using System;
 using System.ComponentModel;
@@ -65,7 +68,7 @@ internal static class Program
 	private static int Main(string[] args)
 	{
 		string action = null, resultFile = null, picture = null;
-		bool updated = false, fixPage = false;
+		bool updated = false, fixPage = false, pngPage = false;
 		for (int i = 0; i < args.Length; i++)
 		{
 			switch (args[i].ToLowerInvariant())
@@ -87,6 +90,9 @@ internal static class Program
 				case "--fix":
 					fixPage = true;
 					break;
+				case "--png-maker":
+					pngPage = true;
+					break;
 				case "--icon":
 					if (i + 2 >= args.Length) return 2;
 					try
@@ -95,6 +101,25 @@ internal static class Program
 						IconBuilder.Save(r, args[i + 2]);
 						string check = IconBuilder.CheckWithWizard(args[i + 2]);
 						return check == null || check == "" ? 0 : 1;
+					}
+					catch (Exception)
+					{
+						return 1;
+					}
+				case "--png":
+					if (i + 2 >= args.Length) return 2;
+					try
+					{
+						var o = new PngMaker.Options();
+						for (int j = i + 3; j < args.Length; j++)
+						{
+							string f = args[j].ToLowerInvariant();
+							if (f == "--keep-background") o.Remove = false;
+							else if (f == "--inside") o.Inside = true;
+							else if (f == "--no-trim") o.Trim = false;
+						}
+						PngMaker.Save(PngMaker.Make(PngMaker.LoadLargest(args[i + 1]), o).Image, args[i + 2]);
+						return 0;
 					}
 					catch (Exception)
 					{
@@ -116,6 +141,6 @@ internal static class Program
 		}
 		if (updated) Update.CleanUp();
 		var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-		return app.Run(new MainWindow(picture, updated, fixPage));
+		return app.Run(new MainWindow(picture, updated, fixPage, pngPage));
 	}
 }

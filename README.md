@@ -1,4 +1,4 @@
-# Metadata icons v1.1
+# Metadata icons v1.2
 
 Icons and a fix for the **Devices and Printers Metadata Authoring Wizard**, the Microsoft tool that makes
 device-metadata packages (the pictures and names Devices and Printers shows for your devices).
@@ -24,6 +24,19 @@ choose **Open…**) and **Save icon…** writes an icon that passes them:
 A picture that isn't square is centred on a transparent square. When the wizard is installed, the saved icon is
 checked with the wizard's own icon check. WebP needs Microsoft's *Webp Image Extensions* (Microsoft Store).
 
+## .png maker
+
+Turns an ICO, WebP, JPG or BMP picture (or PNG, GIF, TIFF) into a PNG. From an ICO it takes the largest image.
+
+- **Remove the background:** the most common colour along the picture's edge (white around a logo, for example)
+  becomes transparent wherever it touches the edge. The anti-aliased pixels along the cut are un-mixed from the
+  old background, so the edges stay smooth with no white or dark halo. How close a colour must be is set from
+  the background's own noise, so JPG artefacts are removed too.
+- **Also inside shapes:** removes that colour everywhere, such as the holes in letters.
+- **Trim to the picture:** cuts the PNG down to what's left.
+
+The preview shows the result on a checkerboard; **Save PNG…** writes it.
+
 ## Wizard fix
 
 On current Windows the wizard's **Create metadata package** (right-click a device in Devices and Printers)
@@ -48,7 +61,9 @@ category. **Uninstall** removes it and puts the original command back. Windows a
 |---|---|
 | `Metadata.icons.exe picture.png` | open the window with the picture loaded |
 | `--fix` | open the window on the Wizard fix page |
+| `--png-maker [picture]` | open the window on the .png maker page (with the picture loaded) |
 | `--icon in.png out.ico` | make an icon without the window (exit code 0: the wizard accepts it) |
+| `--png in.jpg out.png [--inside] [--no-trim] [--keep-background]` | make a PNG without the window, background removed and trimmed unless told otherwise |
 | `--install` / `--uninstall` | install or remove the wizard fix (asks for admin rights) |
 
 ## Build

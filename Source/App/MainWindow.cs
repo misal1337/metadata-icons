@@ -19,10 +19,12 @@ internal class MainWindow : Window
 	private readonly SolidColorBrush cardBrush, pageBrush;
 
 	// Header and footer.
-	private readonly Button updateBtn, lookBtn, tabIcon, tabFix;
+	private readonly Button updateBtn, lookBtn, tabIcon, tabPng, tabFix;
 	private readonly Ellipse updateDot;
-	private readonly Rectangle tabLineIcon, tabLineFix;
-	private readonly FrameworkElement iconPage, fixPage;
+	private readonly Rectangle tabLineIcon, tabLinePng, tabLineFix;
+	private readonly FrameworkElement iconPage, pngPage, fixPage;
+	private const int PageIcon = 0, PagePng = 1, PageFix = 2;
+	private int page;
 	private readonly TextBlock note;
 	private readonly Popup lookPopup;
 	private readonly TextBlock lookMicaTick, lookAcrylicTick;
@@ -38,6 +40,16 @@ internal class MainWindow : Window
 	private IconResult result;
 	private string sourcePath;
 
+	// .png maker.
+	private readonly FrameworkElement pngEmpty, pngLoaded;
+	private readonly Image pngBig;
+	private readonly TextBlock pngBgInfo, pngInfo, pngStatus;
+	private readonly Button pngSaveBtn;
+	private readonly CheckBox pngRemove, pngInside, pngTrim;
+	private Img pngSource;
+	private PngMaker.Result pngResult;
+	private string pngPath;
+
 	// Wizard fix.
 	private readonly TextBlock wizardVal, fixVal, providerVal, fixStatus;
 	private readonly Button installBtn, uninstallBtn;
@@ -50,7 +62,7 @@ internal class MainWindow : Window
 	[System.Runtime.InteropServices.DllImport("user32.dll")]
 	private static extern int SetWindowLong(IntPtr h, int index, int value);
 
-	public MainWindow(string initialPicture, bool updated, bool openFix = false)
+	public MainWindow(string initialPicture, bool updated, bool openFix = false, bool openPng = false)
 	{
 		Title = "Metadata icons";
 		Width = 720;
@@ -118,6 +130,10 @@ internal class MainWindow : Window
       <Rectangle x:Name='TabLineIcon' Height='3' Width='16' RadiusX='1.5' RadiusY='1.5' Fill='" + Theme.AccentHex + @"' VerticalAlignment='Bottom' IsHitTestVisible='False'/>
     </Grid>
     <Grid>
+      <Button x:Name='TabPng' Style='{StaticResource Tab}' Content='.png maker' Height='36'/>
+      <Rectangle x:Name='TabLinePng' Height='3' Width='16' RadiusX='1.5' RadiusY='1.5' Fill='" + Theme.AccentHex + @"' VerticalAlignment='Bottom' IsHitTestVisible='False'/>
+    </Grid>
+    <Grid>
       <Button x:Name='TabFix' Style='{StaticResource Tab}' Content='Wizard fix' Height='36'/>
       <Rectangle x:Name='TabLineFix' Height='3' Width='16' RadiusX='1.5' RadiusY='1.5' Fill='" + Theme.AccentHex + @"' VerticalAlignment='Bottom' IsHitTestVisible='False'/>
     </Grid>
@@ -147,6 +163,49 @@ internal class MainWindow : Window
       <StackPanel Grid.Row='3' Orientation='Horizontal' HorizontalAlignment='Right' Margin='0,16,0,0'>
         <Button x:Name='OpenBtn' Style='{StaticResource Std}' Content='Open…' Margin='0,0,8,0'/>
         <Button x:Name='SaveBtn' Style='{StaticResource Accent}' Content='Save icon…' IsEnabled='False'/>
+      </StackPanel>
+    </Grid>
+
+    <Grid x:Name='PngPage' Visibility='Hidden'>
+      <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/><RowDefinition Height='*'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
+      <TextBlock Grid.Row='0' Margin='0,0,0,16' TextWrapping='Wrap' Foreground='" + Theme.Text2 + @"'
+        Text='Turns an ICO, WebP, JPG or BMP picture into a PNG. It can remove a plain background, such as the white around a logo, and trim the picture to what is left.'/>
+      <Border Grid.Row='1' CornerRadius='8' Background='{DynamicResource CardBrush}' BorderBrush='" + Theme.CardStroke + @"' BorderThickness='1' Padding='16' Height='322'>
+        <Grid>
+          <StackPanel x:Name='PngEmpty' VerticalAlignment='Center' HorizontalAlignment='Center'>
+            <TextBlock Text='Drop an ICO, WebP, JPG or BMP here' FontSize='16' HorizontalAlignment='Center'/>
+            <TextBlock Text='or choose Open' Foreground='" + Theme.Text2 + @"' Margin='0,4,0,0' HorizontalAlignment='Center'/>
+          </StackPanel>
+          <Grid x:Name='PngLoaded' Visibility='Collapsed'>
+            <Grid.ColumnDefinitions><ColumnDefinition Width='256'/><ColumnDefinition Width='*'/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height='*'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
+            <Border Width='256' Height='256' CornerRadius='4' VerticalAlignment='Center' ClipToBounds='True'>
+              <Border.Background>
+                <DrawingBrush TileMode='Tile' Viewport='0,0,16,16' ViewportUnits='Absolute'>
+                  <DrawingBrush.Drawing>
+                    <DrawingGroup>
+                      <GeometryDrawing Brush='" + (Theme.Dark ? "#FF2B2B2B" : "#FFFFFFFF") + @"'><GeometryDrawing.Geometry><RectangleGeometry Rect='0,0,2,2'/></GeometryDrawing.Geometry></GeometryDrawing>
+                      <GeometryDrawing Brush='" + (Theme.Dark ? "#FF3A3A3A" : "#FFE6E6E6") + @"'><GeometryDrawing.Geometry><GeometryGroup><RectangleGeometry Rect='0,0,1,1'/><RectangleGeometry Rect='1,1,1,1'/></GeometryGroup></GeometryDrawing.Geometry></GeometryDrawing>
+                    </DrawingGroup>
+                  </DrawingBrush.Drawing>
+                </DrawingBrush>
+              </Border.Background>
+              <Image x:Name='PngBig' Stretch='Uniform' StretchDirection='DownOnly' Margin='8' RenderOptions.BitmapScalingMode='HighQuality'/>
+            </Border>
+            <StackPanel Grid.Column='1' Margin='24,0,0,0' VerticalAlignment='Center'>
+              <CheckBox x:Name='PngRemove' Style='{StaticResource Check}' Content='Remove the background' IsChecked='True'/>
+              <CheckBox x:Name='PngInside' Style='{StaticResource Check}' Content='Also inside shapes (holes in letters)' Margin='28,0,0,0'/>
+              <CheckBox x:Name='PngTrim' Style='{StaticResource Check}' Content='Trim to the picture' IsChecked='True'/>
+              <TextBlock x:Name='PngBgInfo' Margin='0,12,0,0' TextWrapping='Wrap' Foreground='" + Theme.Text2 + @"'/>
+            </StackPanel>
+            <TextBlock x:Name='PngInfo' Grid.Row='1' Grid.ColumnSpan='2' Margin='0,12,0,0' Foreground='" + Theme.Text2 + @"' TextTrimming='CharacterEllipsis'/>
+          </Grid>
+        </Grid>
+      </Border>
+      <TextBlock Grid.Row='2' x:Name='PngStatus' Margin='0,16,0,0' TextWrapping='Wrap' Foreground='" + Theme.Text2 + @"'/>
+      <StackPanel Grid.Row='3' Orientation='Horizontal' HorizontalAlignment='Right' Margin='0,16,0,0'>
+        <Button x:Name='PngOpenBtn' Style='{StaticResource Std}' Content='Open…' Margin='0,0,8,0'/>
+        <Button x:Name='PngSaveBtn' Style='{StaticResource Accent}' Content='Save PNG…' IsEnabled='False'/>
       </StackPanel>
     </Grid>
 
@@ -220,11 +279,25 @@ internal class MainWindow : Window
 		lookMicaTick = Find<TextBlock>("LookMicaTick");
 		lookAcrylicTick = Find<TextBlock>("LookAcrylicTick");
 		tabIcon = Find<Button>("TabIcon");
+		tabPng = Find<Button>("TabPng");
 		tabFix = Find<Button>("TabFix");
 		tabLineIcon = Find<Rectangle>("TabLineIcon");
+		tabLinePng = Find<Rectangle>("TabLinePng");
 		tabLineFix = Find<Rectangle>("TabLineFix");
 		iconPage = Find<FrameworkElement>("IconPage");
+		pngPage = Find<FrameworkElement>("PngPage");
 		fixPage = Find<FrameworkElement>("FixPage");
+
+		pngEmpty = Find<FrameworkElement>("PngEmpty");
+		pngLoaded = Find<FrameworkElement>("PngLoaded");
+		pngBig = Find<Image>("PngBig");
+		pngBgInfo = Find<TextBlock>("PngBgInfo");
+		pngInfo = Find<TextBlock>("PngInfo");
+		pngStatus = Find<TextBlock>("PngStatus");
+		pngSaveBtn = Find<Button>("PngSaveBtn");
+		pngRemove = Find<CheckBox>("PngRemove");
+		pngInside = Find<CheckBox>("PngInside");
+		pngTrim = Find<CheckBox>("PngTrim");
 		note = Find<TextBlock>("Note");
 
 		emptyPanel = Find<FrameworkElement>("Empty");
@@ -242,8 +315,16 @@ internal class MainWindow : Window
 		installBtn = Find<Button>("InstallBtn");
 		uninstallBtn = Find<Button>("UninstallBtn");
 
-		tabIcon.Click += (s, e) => ShowPage(false);
-		tabFix.Click += (s, e) => ShowPage(true);
+		tabIcon.Click += (s, e) => ShowPage(PageIcon);
+		tabPng.Click += (s, e) => ShowPage(PagePng);
+		tabFix.Click += (s, e) => ShowPage(PageFix);
+		Find<Button>("PngOpenBtn").Click += (s, e) => PngOpen();
+		pngSaveBtn.Click += (s, e) => PngSave();
+		foreach (CheckBox cb in new[] { pngRemove, pngInside, pngTrim })
+		{
+			cb.Checked += (s, e) => { pngInside.IsEnabled = pngRemove.IsChecked == true; PngRedo(); };
+			cb.Unchecked += (s, e) => { pngInside.IsEnabled = pngRemove.IsChecked == true; PngRedo(); };
+		}
 		lookBtn.Click += (s, e) => { ShowLookTicks(); lookPopup.PlacementTarget = lookBtn; lookPopup.IsOpen = true; };
 		Find<Button>("LookMica").Click += (s, e) => PickBackdrop(Theme.Mica);
 		Find<Button>("LookAcrylic").Click += (s, e) => PickBackdrop(Theme.Acrylic);
@@ -261,18 +342,23 @@ internal class MainWindow : Window
 		{
 			if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
 			{
-				ShowPage(false);
-				LoadFile(files[0]);
+				if (page == PagePng) PngLoad(files[0]);
+				else
+				{
+					ShowPage(PageIcon);
+					LoadFile(files[0]);
+				}
 			}
 		};
 
-		ShowPage(openFix);
+		ShowPage(openFix ? PageFix : openPng ? PagePng : PageIcon);
 		SetStatus(iconStatus, null);
+		SetStatus(pngStatus, null);
 		RefreshFix();
 		if (updated) SetNote("Updated to v" + Update.Version);
 		Loaded += async (s, e) =>
 		{
-			if (initialPicture != null) LoadFile(initialPicture);
+			if (initialPicture != null) { if (openPng) PngLoad(initialPicture); else LoadFile(initialPicture); }
 			await Task.Delay(4000); // one quiet check for a newer release, soon after starting
 			await CheckUpdate(true);
 		};
@@ -286,20 +372,115 @@ internal class MainWindow : Window
 
 	private void SetNote(string text) => note.Text = text ?? "";
 
-	private void ShowPage(bool fix)
+	private void ShowPage(int which)
 	{
+		page = which;
 		// Hidden, not collapsed: the window keeps one size whichever page shows.
-		iconPage.Visibility = fix ? Visibility.Hidden : Visibility.Visible;
-		fixPage.Visibility = fix ? Visibility.Visible : Visibility.Hidden;
 		var on = (Brush)new BrushConverter().ConvertFromString(Theme.Text);
 		var off = (Brush)new BrushConverter().ConvertFromString(Theme.Text2);
-		tabIcon.Foreground = fix ? off : on;
-		tabFix.Foreground = fix ? on : off;
-		tabIcon.FontWeight = fix ? FontWeights.Normal : FontWeights.SemiBold;
-		tabFix.FontWeight = fix ? FontWeights.SemiBold : FontWeights.Normal;
-		tabLineIcon.Visibility = fix ? Visibility.Hidden : Visibility.Visible;
-		tabLineFix.Visibility = fix ? Visibility.Visible : Visibility.Hidden;
-		if (fix) RefreshFix();
+		var pages = new[] { iconPage, pngPage, fixPage };
+		var tabs = new[] { tabIcon, tabPng, tabFix };
+		var lines = new[] { tabLineIcon, tabLinePng, tabLineFix };
+		for (int i = 0; i < 3; i++)
+		{
+			bool shown = i == which;
+			pages[i].Visibility = shown ? Visibility.Visible : Visibility.Hidden;
+			tabs[i].Foreground = shown ? on : off;
+			tabs[i].FontWeight = shown ? FontWeights.SemiBold : FontWeights.Normal;
+			lines[i].Visibility = shown ? Visibility.Visible : Visibility.Hidden;
+		}
+		if (which == PageFix) RefreshFix();
+	}
+
+	// ---- .png maker ----
+
+	private void PngOpen()
+	{
+		var dlg = new OpenFileDialog
+		{
+			Title = "Choose a picture",
+			Filter = "ICO, WebP, JPG or BMP (*.ico;*.webp;*.jpg;*.jpeg;*.bmp)|*.ico;*.webp;*.jpg;*.jpeg;*.bmp|All pictures (*.ico;*.webp;*.jpg;*.jpeg;*.bmp;*.png;*.gif;*.tif;*.tiff)|*.ico;*.webp;*.jpg;*.jpeg;*.bmp;*.png;*.gif;*.tif;*.tiff",
+		};
+		if (dlg.ShowDialog(this) == true) PngLoad(dlg.FileName);
+	}
+
+	private void PngLoad(string path)
+	{
+		try
+		{
+			pngSource = PngMaker.LoadLargest(path);
+			pngPath = path;
+		}
+		catch (Exception ex)
+		{
+			if (System.IO.Path.GetExtension(path).Equals(".webp", StringComparison.OrdinalIgnoreCase) && ex is NotSupportedException)
+				SetStatus(pngStatus, "Windows can't open WebP pictures on this PC. Install Webp Image Extensions from the Microsoft Store, then try again.");
+			else
+				SetStatus(pngStatus, "Couldn't read " + System.IO.Path.GetFileName(path) + ": " + ex.Message);
+			return;
+		}
+		pngEmpty.Visibility = Visibility.Collapsed;
+		pngLoaded.Visibility = Visibility.Visible;
+		pngSaveBtn.IsEnabled = true;
+		PngRedo();
+	}
+
+	private void PngRedo()
+	{
+		if (pngSource == null) return;
+		var o = new PngMaker.Options { Remove = pngRemove.IsChecked == true, Inside = pngInside.IsChecked == true, Trim = pngTrim.IsChecked == true };
+		pngResult = PngMaker.Make(pngSource, o);
+		// shown pixel for pixel, made smaller only when it doesn't fit
+		double unit = 1.0 / VisualTreeHelper.GetDpi(this).DpiScaleX;
+		BitmapSourceAt(pngResult.Image, unit);
+		pngInfo.Text = System.IO.Path.GetFileName(pngPath) + "  ·  " + pngResult.SourceW + " × " + pngResult.SourceH
+			+ "  →  PNG " + pngResult.Image.W + " × " + pngResult.Image.H;
+		if (!o.Remove) pngBgInfo.Text = "";
+		else if (pngResult.AlreadyClear) pngBgInfo.Text = "The picture's edge is already transparent, so there's no background to remove.";
+		else if (!pngResult.Removed) pngBgInfo.Text = "No plain background was found along the picture's edge.";
+		else
+		{
+			string hex = string.Format("#{0:X2}{1:X2}{2:X2}", pngResult.BgR, pngResult.BgG, pngResult.BgB);
+			string name = BgName(pngResult.BgR, pngResult.BgG, pngResult.BgB);
+			pngBgInfo.Text = "Removed the " + (name != "" ? name + " background (" + hex + ")." : "background colour " + hex + ".");
+		}
+		SetStatus(pngStatus, null);
+	}
+
+	private void BitmapSourceAt(Img img, double unit)
+	{
+		var bmp = img.ToBitmap();
+		pngBig.Source = bmp;
+		pngBig.MaxWidth = img.W * unit;
+		pngBig.MaxHeight = img.H * unit;
+		pngBig.StretchDirection = StretchDirection.Both;
+	}
+
+	private static string BgName(byte r, byte g, byte b)
+	{
+		int max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
+		if (max - min < 24) return max > 230 ? "white" : max < 30 ? "black" : "grey";
+		return "";
+	}
+
+	private void PngSave()
+	{
+		if (pngResult == null) return;
+		bool fromPng = System.IO.Path.GetExtension(pngPath).Equals(".png", StringComparison.OrdinalIgnoreCase);
+		var dlg = new SaveFileDialog { Title = "Save PNG", Filter = "PNG picture (*.png)|*.png", DefaultExt = ".png" };
+		dlg.FileName = System.IO.Path.GetFileNameWithoutExtension(pngPath) + (fromPng ? " (no background)" : "") + ".png";
+		try { dlg.InitialDirectory = System.IO.Path.GetDirectoryName(pngPath); } catch (Exception) { }
+		if (dlg.ShowDialog(this) != true) return;
+		try
+		{
+			PngMaker.Save(pngResult.Image, dlg.FileName);
+		}
+		catch (Exception ex)
+		{
+			SetStatus(pngStatus, "Couldn't save: " + ex.Message);
+			return;
+		}
+		SetStatus(pngStatus, "Saved " + System.IO.Path.GetFileName(dlg.FileName) + " (" + pngResult.Image.W + " × " + pngResult.Image.H + ").");
 	}
 
 	// ---- Window background ----

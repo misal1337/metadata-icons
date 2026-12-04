@@ -218,6 +218,40 @@ internal static class Theme
 			.Replace("</ControlTemplate.Triggers>", "<Trigger Property='IsMouseOver' Value='True'><Setter Property='Foreground' Value='#FFFFFFFF'/></Trigger></ControlTemplate.Triggers>");
 		// The focus ring: WPF shows a FocusVisualStyle for keyboard focus only, not after a click.
 		string ring = "<Style x:Key='FocusRing'><Setter Property='Control.Template'><Setter.Value><ControlTemplate><Border CornerRadius='7' Margin='-3' BorderThickness='2' BorderBrush='" + Text + "' SnapsToDevicePixels='True'/></ControlTemplate></Setter.Value></Setter></Style>";
-		return ring + std + accent + icon + tab + capMin + capClose + text;
+		// Check box, as in Windows 11: a 20 px rounded box, filled with the accent colour and a tick when on.
+		string check = @"
+<Style x:Key='Check' TargetType='CheckBox'>
+  <Setter Property='Foreground' Value='" + Text + @"'/>
+  <Setter Property='HorizontalAlignment' Value='Left'/>
+  <Setter Property='FocusVisualStyle' Value='{StaticResource FocusRing}'/>
+  <Setter Property='Template'>
+    <Setter.Value>
+      <ControlTemplate TargetType='CheckBox'>
+        <Grid Background='#00000000' MinHeight='32'>
+          <Grid.ColumnDefinitions><ColumnDefinition Width='20'/><ColumnDefinition Width='*'/></Grid.ColumnDefinitions>
+          <Border x:Name='Box' Width='20' Height='20' CornerRadius='4' BorderThickness='1' VerticalAlignment='Center' SnapsToDevicePixels='True'
+                  Background='" + (Dark ? "#19000000" : "#06000000") + @"' BorderBrush='" + (Dark ? "#8BFFFFFF" : "#72000000") + @"'/>
+          <TextBlock x:Name='Tick' Text='&#xE73E;' FontFamily='Segoe Fluent Icons, Segoe MDL2 Assets' FontSize='12' Foreground='" + onAccent + @"'
+                     HorizontalAlignment='Center' VerticalAlignment='Center' Visibility='Hidden'/>
+          <ContentPresenter Grid.Column='1' Margin='8,0,0,1' VerticalAlignment='Center'/>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property='IsMouseOver' Value='True'>
+            <Setter TargetName='Box' Property='Background' Value='" + (Dark ? "#0FFFFFFF" : "#0A000000") + @"'/>
+          </Trigger>
+          <Trigger Property='IsChecked' Value='True'>
+            <Setter TargetName='Box' Property='Background' Value='" + AccentHex + @"'/>
+            <Setter TargetName='Box' Property='BorderBrush' Value='" + AccentHex + @"'/>
+            <Setter TargetName='Tick' Property='Visibility' Value='Visible'/>
+          </Trigger>
+          <Trigger Property='IsEnabled' Value='False'>
+            <Setter Property='Opacity' Value='0.45'/>
+          </Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+    </Setter.Value>
+  </Setter>
+</Style>";
+		return ring + std + accent + icon + tab + capMin + capClose + text + check;
 	}
 }
