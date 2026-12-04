@@ -34,6 +34,8 @@ Turns an ICO, WebP, JPG or BMP picture (or PNG, GIF, TIFF) into a PNG. From an I
   the background's own noise, so JPG artefacts are removed too.
 - **Also inside shapes:** removes that colour everywhere, such as the holes in letters.
 - **Trim to the picture:** cuts the PNG down to what's left.
+- **Space around:** makes the PNG bigger, in steps of 10% up to +200%, with the picture centred at its own pixel size
+  and the new space transparent, so the logo takes up less of the picture.
 
 The preview shows the result on a checkerboard; **Save PNG…** writes it.
 
@@ -63,7 +65,7 @@ category. **Uninstall** removes it and puts the original command back. Windows a
 | `--fix` | open the window on the Wizard fix page |
 | `--png-maker [picture]` | open the window on the .png maker page (with the picture loaded) |
 | `--icon in.png out.ico` | make an icon without the window (exit code 0: the wizard accepts it) |
-| `--png in.jpg out.png [--inside] [--no-trim] [--keep-background]` | make a PNG without the window, background removed and trimmed unless told otherwise |
+| `--png in.jpg out.png [--inside] [--no-trim] [--keep-background] [--space N]` | make a PNG without the window, background removed and trimmed unless told otherwise; `--space 50` adds 50% transparent space |
 | `--install` / `--uninstall` | install or remove the wizard fix (asks for admin rights) |
 
 ## Build

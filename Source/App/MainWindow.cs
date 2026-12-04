@@ -49,6 +49,9 @@ internal class MainWindow : Window
 	private Img pngSource;
 	private PngMaker.Result pngResult;
 	private string pngPath;
+	private readonly TextBlock pngSpaceVal;
+	private readonly Button pngSpaceLess, pngSpaceMore;
+	private int pngSpace; // %, in steps of 10, up to 200
 
 	// Wizard fix.
 	private readonly TextBlock wizardVal, fixVal, providerVal, fixStatus;
@@ -196,6 +199,16 @@ internal class MainWindow : Window
               <CheckBox x:Name='PngRemove' Style='{StaticResource Check}' Content='Remove the background' IsChecked='True'/>
               <CheckBox x:Name='PngInside' Style='{StaticResource Check}' Content='Also inside shapes (holes in letters)' Margin='28,0,0,0'/>
               <CheckBox x:Name='PngTrim' Style='{StaticResource Check}' Content='Trim to the picture' IsChecked='True'/>
+              <StackPanel Orientation='Horizontal' Margin='0,4,0,0'>
+                <TextBlock Text='Space around' VerticalAlignment='Center' Margin='0,0,12,1'/>
+                <Button x:Name='PngSpaceLess' Style='{StaticResource Icon}' Width='32' ToolTip='Less space'>
+                  <TextBlock Text='&#xE738;' FontFamily='" + Icons + @"' FontSize='12'/>
+                </Button>
+                <TextBlock x:Name='PngSpaceVal' Width='56' TextAlignment='Center' VerticalAlignment='Center' Margin='0,0,0,1'/>
+                <Button x:Name='PngSpaceMore' Style='{StaticResource Icon}' Width='32' ToolTip='More space'>
+                  <TextBlock Text='&#xE710;' FontFamily='" + Icons + @"' FontSize='12'/>
+                </Button>
+              </StackPanel>
               <TextBlock x:Name='PngBgInfo' Margin='0,12,0,0' TextWrapping='Wrap' Foreground='" + Theme.Text2 + @"'/>
             </StackPanel>
             <TextBlock x:Name='PngInfo' Grid.Row='1' Grid.ColumnSpan='2' Margin='0,12,0,0' Foreground='" + Theme.Text2 + @"' TextTrimming='CharacterEllipsis'/>
@@ -298,6 +311,9 @@ internal class MainWindow : Window
 		pngRemove = Find<CheckBox>("PngRemove");
 		pngInside = Find<CheckBox>("PngInside");
 		pngTrim = Find<CheckBox>("PngTrim");
+		pngSpaceVal = Find<TextBlock>("PngSpaceVal");
+		pngSpaceLess = Find<Button>("PngSpaceLess");
+		pngSpaceMore = Find<Button>("PngSpaceMore");
 		note = Find<TextBlock>("Note");
 
 		emptyPanel = Find<FrameworkElement>("Empty");
@@ -320,6 +336,9 @@ internal class MainWindow : Window
 		tabFix.Click += (s, e) => ShowPage(PageFix);
 		Find<Button>("PngOpenBtn").Click += (s, e) => PngOpen();
 		pngSaveBtn.Click += (s, e) => PngSave();
+		pngSpaceLess.Click += (s, e) => SetSpace(pngSpace - 10);
+		pngSpaceMore.Click += (s, e) => SetSpace(pngSpace + 10);
+		SetSpace(0);
 		foreach (CheckBox cb in new[] { pngRemove, pngInside, pngTrim })
 		{
 			cb.Checked += (s, e) => { pngInside.IsEnabled = pngRemove.IsChecked == true; PngRedo(); };
@@ -425,16 +444,26 @@ internal class MainWindow : Window
 		PngRedo();
 	}
 
+	private void SetSpace(int percent)
+	{
+		pngSpace = Math.Max(0, Math.Min(200, percent));
+		pngSpaceVal.Text = pngSpace == 0 ? "None" : "+" + pngSpace + "%";
+		pngSpaceLess.IsEnabled = pngSpace > 0;
+		pngSpaceMore.IsEnabled = pngSpace < 200;
+		PngRedo();
+	}
+
 	private void PngRedo()
 	{
 		if (pngSource == null) return;
-		var o = new PngMaker.Options { Remove = pngRemove.IsChecked == true, Inside = pngInside.IsChecked == true, Trim = pngTrim.IsChecked == true };
+		var o = new PngMaker.Options { Remove = pngRemove.IsChecked == true, Inside = pngInside.IsChecked == true, Trim = pngTrim.IsChecked == true, Space = pngSpace };
 		pngResult = PngMaker.Make(pngSource, o);
 		// shown pixel for pixel, made smaller only when it doesn't fit
 		double unit = 1.0 / VisualTreeHelper.GetDpi(this).DpiScaleX;
 		BitmapSourceAt(pngResult.Image, unit);
 		pngInfo.Text = System.IO.Path.GetFileName(pngPath) + "  ·  " + pngResult.SourceW + " × " + pngResult.SourceH
-			+ "  →  PNG " + pngResult.Image.W + " × " + pngResult.Image.H;
+			+ "  →  PNG " + pngResult.Image.W + " × " + pngResult.Image.H
+			+ (pngSpace > 0 ? ", picture " + pngResult.ContentW + " × " + pngResult.ContentH + " in the middle" : "");
 		if (!o.Remove) pngBgInfo.Text = "";
 		else if (pngResult.AlreadyClear) pngBgInfo.Text = "The picture's edge is already transparent, so there's no background to remove.";
 		else if (!pngResult.Removed) pngBgInfo.Text = "No plain background was found along the picture's edge.";

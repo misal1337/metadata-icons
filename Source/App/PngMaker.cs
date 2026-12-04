@@ -18,12 +18,14 @@ internal static class PngMaker
 		public bool Remove = true;
 		public bool Inside;
 		public bool Trim = true;
+		public int Space;             // transparent space added around the picture, in % of its width and height
 	}
 
 	public class Result
 	{
 		public Img Image;
 		public int SourceW, SourceH;
+		public int ContentW, ContentH;  // the picture's size before space was added
 		public bool Removed;          // a background was taken out
 		public bool AlreadyClear;     // the picture's edge was already transparent
 		public byte BgR, BgG, BgB;
@@ -40,6 +42,9 @@ internal static class PngMaker
 		Buffer.BlockCopy(src.Px, 0, img.Px, 0, src.Px.Length);
 		if (o.Remove) RemoveBackground(img, o.Inside, r);
 		if (o.Trim) img = Trim(img);
+		r.ContentW = img.W;
+		r.ContentH = img.H;
+		if (o.Space > 0) img = AddSpace(img, o.Space);
 		r.Image = img;
 		return r;
 	}
@@ -195,6 +200,17 @@ internal static class PngMaker
 		var o = new Img(x1 - x0 + 1, y1 - y0 + 1);
 		for (int y = 0; y < o.H; y++)
 			Buffer.BlockCopy(img.Px, ((y + y0) * w + x0) * 4, o.Px, y * o.W * 4, o.W * 4);
+		return o;
+	}
+
+	/// <summary>A bigger transparent canvas with the picture centred on it at its own size (not scaled).</summary>
+	private static Img AddSpace(Img img, int percent)
+	{
+		int w = (int)Math.Round(img.W * (1 + percent / 100.0)), h = (int)Math.Round(img.H * (1 + percent / 100.0));
+		var o = new Img(w, h);
+		int x0 = (w - img.W) / 2, y0 = (h - img.H) / 2;
+		for (int y = 0; y < img.H; y++)
+			Buffer.BlockCopy(img.Px, y * img.W * 4, o.Px, ((y + y0) * w + x0) * 4, img.W * 4);
 		return o;
 	}
 
