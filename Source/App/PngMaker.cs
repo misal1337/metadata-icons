@@ -202,9 +202,59 @@ internal static class PngMaker
 				newC[i * 3 + 2] = Unmix(p[i * 4 + 2], br, mix);
 			}
 
+		// the outermost anti-aliased ring: background-close pixels touching the logo still hold a little of its colour.
+		// Cutting them to nothing leaves a stair-stepped outline, so they keep the faint opacity they really have
+		// (only where it stands out from the background's own noise)
+		var fringeA = new byte[n];
+		var fringeC = new byte[n * 3];
+		for (int y = 0; y < h; y++)
+			for (int x = 0; x < w; x++)
+			{
+				int i = y * w + x;
+				if (!bgMask[i] || d[i] == 0) continue;
+				bool touches = false;
+				for (int yy = Math.Max(0, y - 1); yy <= Math.Min(h - 1, y + 1) && !touches; yy++)
+					for (int xx = Math.Max(0, x - 1); xx <= Math.Min(w - 1, x + 1); xx++)
+					{
+						int j = yy * w + xx;
+						if (!bgMask[j] && (!soft[j] || newA[j] > 0)) { touches = true; break; }
+					}
+				if (!touches) continue;
+				int nearest = int.MaxValue;
+				long fr = 0, fg = 0, fb = 0, fn = 0;
+				for (int yy = Math.Max(0, y - 4); yy <= Math.Min(h - 1, y + 4); yy++)
+					for (int xx = Math.Max(0, x - 4); xx <= Math.Min(w - 1, x + 4); xx++)
+					{
+						int j = yy * w + xx;
+						if (bgMask[j] || soft[j]) continue;
+						int dist = Math.Max(Math.Abs(xx - x), Math.Abs(yy - y));
+						if (dist > nearest) continue;
+						if (dist < nearest) { nearest = dist; fr = fg = fb = fn = 0; }
+						fr += p[j * 4 + 2]; fg += p[j * 4 + 1]; fb += p[j * 4]; fn++;
+					}
+				if (fn == 0 || nearest > 3) continue;
+				double ur = fr / (double)fn - br, ug = fg / (double)fn - bg, ub = fb / (double)fn - bb;
+				double uu = ur * ur + ug * ug + ub * ub;
+				if (uu < tol * tol) continue;
+				double vr = p[i * 4 + 2] - br, vg = p[i * 4 + 1] - bg, vb = p[i * 4] - bb;
+				double mix = Math.Max(0.0, Math.Min(1.0, (vr * ur + vg * ug + vb * ub) / uu));
+				if (mix * Math.Sqrt(uu) <= noise || mix < 0.04) continue;
+				fringeA[i] = (byte)Math.Round(mix * p[i * 4 + 3]);
+				fringeC[i * 3] = Unmix(p[i * 4], bb, mix);
+				fringeC[i * 3 + 1] = Unmix(p[i * 4 + 1], bg, mix);
+				fringeC[i * 3 + 2] = Unmix(p[i * 4 + 2], br, mix);
+			}
+
 		for (int i = 0; i < n; i++)
 		{
-			if (bgMask[i])
+			if (bgMask[i] && fringeA[i] > 0)
+			{
+				p[i * 4] = fringeC[i * 3];
+				p[i * 4 + 1] = fringeC[i * 3 + 1];
+				p[i * 4 + 2] = fringeC[i * 3 + 2];
+				p[i * 4 + 3] = fringeA[i];
+			}
+			else if (bgMask[i])
 			{
 				p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = p[i * 4 + 3] = 0;
 			}
