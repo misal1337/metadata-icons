@@ -203,6 +203,17 @@ internal static class PngMaker
 		return o;
 	}
 
+	/// <summary>The same result with transparent space added (cheap: the background isn't worked out again).</summary>
+	public static Result WithSpace(Result r, int percent)
+	{
+		if (percent <= 0) return r;
+		return new Result
+		{
+			Image = AddSpace(r.Image, percent), SourceW = r.SourceW, SourceH = r.SourceH, ContentW = r.ContentW, ContentH = r.ContentH,
+			Removed = r.Removed, AlreadyClear = r.AlreadyClear, BgR = r.BgR, BgG = r.BgG, BgB = r.BgB,
+		};
+	}
+
 	/// <summary>A bigger transparent canvas with the picture centred on it at its own size (not scaled).</summary>
 	private static Img AddSpace(Img img, int percent)
 	{

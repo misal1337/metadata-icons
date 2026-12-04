@@ -34,7 +34,7 @@ Turns an ICO, WebP, JPG or BMP picture (or PNG, GIF, TIFF) into a PNG. From an I
   the background's own noise, so JPG artefacts are removed too.
 - **Also inside shapes:** removes that colour everywhere, such as the holes in letters.
 - **Trim to the picture:** cuts the PNG down to what's left.
-- **Space around:** makes the PNG bigger, in steps of 10% up to +200%, with the picture centred at its own pixel size
+- **Space around:** makes the PNG bigger, in steps of 2% up to +200% (hold − or + to keep going), with the picture centred at its own pixel size
   and the new space transparent, so the logo takes up less of the picture.
 
 The preview shows the result on a checkerboard; **Save PNG…** writes it.

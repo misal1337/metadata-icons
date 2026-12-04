@@ -51,7 +51,8 @@ internal class MainWindow : Window
 	private string pngPath;
 	private readonly TextBlock pngSpaceVal;
 	private readonly Button pngSpaceLess, pngSpaceMore;
-	private int pngSpace; // %, in steps of 10, up to 200
+	private int pngSpace; // %, in steps of SpaceStep, up to 200
+	private const int SpaceStep = 2;
 
 	// Wizard fix.
 	private readonly TextBlock wizardVal, fixVal, providerVal, fixStatus;
@@ -336,8 +337,8 @@ internal class MainWindow : Window
 		tabFix.Click += (s, e) => ShowPage(PageFix);
 		Find<Button>("PngOpenBtn").Click += (s, e) => PngOpen();
 		pngSaveBtn.Click += (s, e) => PngSave();
-		pngSpaceLess.Click += (s, e) => SetSpace(pngSpace - 10);
-		pngSpaceMore.Click += (s, e) => SetSpace(pngSpace + 10);
+		HoldToRepeat(pngSpaceLess, -SpaceStep);
+		HoldToRepeat(pngSpaceMore, SpaceStep);
 		SetSpace(0);
 		foreach (CheckBox cb in new[] { pngRemove, pngInside, pngTrim })
 		{
@@ -450,21 +451,58 @@ internal class MainWindow : Window
 		pngSpaceVal.Text = pngSpace == 0 ? "None" : "+" + pngSpace + "%";
 		pngSpaceLess.IsEnabled = pngSpace > 0;
 		pngSpaceMore.IsEnabled = pngSpace < 200;
-		PngRedo();
+		PngShow();
 	}
+
+	/// <summary>− and +: a click is one step; held down, the value keeps changing (after 0.4 s, every 70 ms).</summary>
+	private void HoldToRepeat(Button b, int step)
+	{
+		var timer = new System.Windows.Threading.DispatcherTimer();
+		bool repeated = false;
+		timer.Tick += (s, e) =>
+		{
+			if (!b.IsPressed || !b.IsEnabled) { timer.Stop(); return; }
+			timer.Interval = TimeSpan.FromMilliseconds(70);
+			repeated = true;
+			SetSpace(pngSpace + step);
+		};
+		b.PreviewMouseLeftButtonDown += (s, e) =>
+		{
+			repeated = false;
+			timer.Interval = TimeSpan.FromMilliseconds(400);
+			timer.Start();
+		};
+		b.Click += (s, e) =>
+		{
+			timer.Stop();
+			if (!repeated) SetSpace(pngSpace + step);
+			repeated = false;
+		};
+		b.LostMouseCapture += (s, e) => timer.Stop();
+	}
+
+	private PngMaker.Result pngBase; // the result before space is added
 
 	private void PngRedo()
 	{
 		if (pngSource == null) return;
-		var o = new PngMaker.Options { Remove = pngRemove.IsChecked == true, Inside = pngInside.IsChecked == true, Trim = pngTrim.IsChecked == true, Space = pngSpace };
-		pngResult = PngMaker.Make(pngSource, o);
+		var o = new PngMaker.Options { Remove = pngRemove.IsChecked == true, Inside = pngInside.IsChecked == true, Trim = pngTrim.IsChecked == true };
+		pngBase = PngMaker.Make(pngSource, o);
+		PngShow();
+	}
+
+	private void PngShow()
+	{
+		if (pngBase == null) return;
+		bool remove = pngRemove.IsChecked == true;
+		pngResult = PngMaker.WithSpace(pngBase, pngSpace);
 		// shown pixel for pixel, made smaller only when it doesn't fit
 		double unit = 1.0 / VisualTreeHelper.GetDpi(this).DpiScaleX;
 		BitmapSourceAt(pngResult.Image, unit);
 		pngInfo.Text = System.IO.Path.GetFileName(pngPath) + "  ·  " + pngResult.SourceW + " × " + pngResult.SourceH
 			+ "  →  PNG " + pngResult.Image.W + " × " + pngResult.Image.H
 			+ (pngSpace > 0 ? ", picture " + pngResult.ContentW + " × " + pngResult.ContentH + " in the middle" : "");
-		if (!o.Remove) pngBgInfo.Text = "";
+		if (!remove) pngBgInfo.Text = "";
 		else if (pngResult.AlreadyClear) pngBgInfo.Text = "The picture's edge is already transparent, so there's no background to remove.";
 		else if (!pngResult.Removed) pngBgInfo.Text = "No plain background was found along the picture's edge.";
 		else
