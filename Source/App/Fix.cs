@@ -95,7 +95,9 @@ internal static class Fix
 			{
 				registryKey.SetValue("MetadataWizardFixOriginalCommand", text3);
 			}
-			registryKey2.SetValue("", "\"" + text2 + "\" \"%1\"");
+			// The switch first: the wizard reads the first argument, and with "%1" there it would ask a
+			// Windows component that Windows 11 no longer has.
+			registryKey2.SetValue("", "\"" + text2 + "\" /device \"%1\"");
 		}
 		code = 0;
 		return "Fix installed. Right-click a device in Devices and Printers and choose Create metadata package.";

@@ -1,4 +1,4 @@
-# Metadata icons v1.2
+# Metadata icons v1.3
 
 Icons and a fix for the **Devices and Printers Metadata Authoring Wizard**, the Microsoft tool that makes
 device-metadata packages (the pictures and names Devices and Printers shows for your devices).
@@ -81,8 +81,9 @@ category. **Uninstall** removes it and puts the original command back. Windows a
 
 ## Build
 
-`Source\build.ps1`: Roslyn's `csc.exe` and the .NET Framework 4.8 reference assemblies. It builds the launcher
-first and embeds it in the app.
+`Source\build.ps1`: Roslyn's `csc.exe`, the .NET Framework 4.8 reference assemblies and the wizard itself: the launcher
+is built against `DeviceMetadataWizard.exe` (set `$env:WIZARD_EXE` if it isn't in its usual folder). It builds the
+launcher first and embeds it in the app.
 
 Not affiliated with Microsoft. The wizard itself isn't included; install it from Microsoft.
 

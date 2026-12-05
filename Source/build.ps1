@@ -33,7 +33,12 @@ function Set-Signature([string]$File) {
 
 New-Item -ItemType Directory -Force obj | Out-Null
 $launcher = Join-Path $PSScriptRoot 'obj\launcher.exe'
-Invoke-Csc ($common + @("/out:$launcher", "/reference:$ref\System.Windows.Forms.dll", "/reference:$ref\System.Drawing.dll") + (Get-ChildItem Launcher\*.cs).FullName)
+# The launcher calls the wizard's public API, so it is built against the wizard (Microsoft's, not part of
+# this repo: install the Device Metadata Authoring Wizard, or set $env:WIZARD_EXE to its DeviceMetadataWizard.exe).
+$wizard = $env:WIZARD_EXE
+if (-not $wizard) { $wizard = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Corporation\Microsoft Devices and Printers Metadata Authoring Wizard\DeviceMetadataWizard.exe' }
+if (-not (Test-Path $wizard)) { throw "DeviceMetadataWizard.exe not found: install the wizard or set `$env:WIZARD_EXE" }
+Invoke-Csc ($common + @("/out:$launcher", "/reference:$ref\System.Windows.Forms.dll", "/reference:$ref\System.Drawing.dll", "/reference:$wizard") + (Get-ChildItem Launcher\*.cs).FullName)
 if ($Sign) { Set-Signature $launcher }  # signed before it's embedded, so the copy the fix installs is signed too
 
 $version = ([regex]::Match((Get-Content App\AssemblyInfo.cs -Raw), 'AssemblyVersion\("(\d+\.\d+)').Groups[1].Value)

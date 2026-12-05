@@ -1,186 +1,162 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
-using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
+using DeviceMetadataWizard;
 
+// DeviceMetadataWizardFix.exe opens Microsoft's Device Metadata Authoring Wizard with a device's details
+// filled in. The wizard got them from a Windows component that Windows 11 no longer has; this reads them
+// with DevQuery (DevQuery.cs) and puts them in the wizard's window through the wizard's own public API.
+// It lives next to DeviceMetadataWizard.exe and is built against it (build.ps1).
+//
+// Explorer's "Create metadata package" runs it as: DeviceMetadataWizardFix.exe /device "<device path>".
+// The switch comes first so the wizard, which looks at the first argument, doesn't try the missing
+// component itself. /selftest {container} fills the window, writes what it shows to
+// %TEMP%\DeviceMetadataWizardFix-selftest.txt and closes.
 internal static class Program
 {
-	private const string ContainerSwitch = "/container";
-
 	[STAThread]
 	private static int Main(string[] args)
 	{
-		string directoryName = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-		if (args.Length >= 1 && !args[0].Equals("/container", StringComparison.OrdinalIgnoreCase) && !args[0].Equals("/selftest", StringComparison.OrdinalIgnoreCase))
-		{
-			string text = ExtractGuid(string.Join(" ", args));
-			ProcessStartInfo processStartInfo = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location);
-			processStartInfo.UseShellExecute = false;
-			processStartInfo.WorkingDirectory = directoryName;
-			processStartInfo.Arguments = ((text != null) ? ("/container " + text) : "");
-			Process.Start(processStartInfo);
-			return 0;
-		}
-		bool flag = args.Length >= 2 && args[0].Equals("/selftest", StringComparison.OrdinalIgnoreCase);
-		string text2 = ((args.Length >= 2) ? args[1] : null);
-		Assembly assembly = Assembly.LoadFrom(Path.Combine(directoryName, "DeviceMetadataWizard.exe"));
+		bool selftest = args.Length >= 2 && args[0].Equals("/selftest", StringComparison.OrdinalIgnoreCase);
+		string container = args.Length >= 2 ? ExtractGuid(string.Join(" ", args, 1, args.Length - 1)) : null;
+
 		Application.EnableVisualStyles();
-		Application.SetCompatibleTextRenderingDefault(defaultValue: false);
-		Type type = assembly.GetType("DeviceMetadataWizard.MainForm", throwOnError: true);
-		Form form = (Form)Activator.CreateInstance(type, nonPublic: true);
-		if (text2 != null)
+		Application.SetCompatibleTextRenderingDefault(false);
+		MainForm form = new MainForm();
+		if (container != null)
 		{
-			Dictionary<string, object> props = DevQuery.ContainerProperties(text2);
-			form.Load += (object param0, EventArgs param1) =>
-			{
-				Fill(form, props);
-			};
+			Dictionary<string, object> props = DevQuery.ContainerProperties(container);
+			form.Load += (s, e) => Fill(form, props); // after the wizard's own Load, which builds its pages
 		}
-		if (flag)
+		if (selftest)
 		{
-			form.Load += (object param0, EventArgs param1) =>
-			{
-				Report(form);
-			};
-			form.Shown += (object param0, EventArgs param1) =>
-			{
-				form.Close();
-			};
+			form.Load += (s, e) => Report(form);
+			form.Shown += (s, e) => form.Close();
 			form.Opacity = 0.0;
 		}
 		Application.Run(form);
 		return 0;
 	}
 
+	// ExtractGuid finds the device's container ID: the last GUID in the argument (Explorer's path ends
+	// with it, URL-encoded).
 	private static string ExtractGuid(string s)
 	{
 		s = Uri.UnescapeDataString(s.Replace("+", "%2B"));
-		MatchCollection matchCollection = Regex.Matches(s, "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}");
-		if (matchCollection.Count <= 0)
-		{
-			return null;
-		}
-		return "{" + matchCollection[matchCollection.Count - 1].Value.ToUpperInvariant() + "}";
+		MatchCollection m = Regex.Matches(s, "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}");
+		return m.Count == 0 ? null : "{" + m[m.Count - 1].Value.ToUpperInvariant() + "}";
 	}
 
-	private static object Field(object o, string name)
-	{
-		FieldInfo field = o.GetType().GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-		if (!(field != null))
-		{
-			return null;
-		}
-		return field.GetValue(o);
-	}
+	// The properties, as "fmtid,pid" in DevQuery's dictionary.
+	private const string Manufacturer = "656a3bb3-ecc0-43fd-8477-4ae0404a96cd,8192";
+	private const string ModelName = "656a3bb3-ecc0-43fd-8477-4ae0404a96cd,8194";
+	private const string ModelNumber = "656a3bb3-ecc0-43fd-8477-4ae0404a96cd,8195";
+	private const string Description1 = "78c34fc8-104a-4aca-9ea4-524d52996e57,81";
+	private const string Description2 = "78c34fc8-104a-4aca-9ea4-524d52996e57,82";
+	private const string Associations = "78c34fc8-104a-4aca-9ea4-524d52996e57,80";
+	private const string ModelId = "80d81ea6-7473-4b0c-8216-efc11a2c4c8b,2";
+	private const string PrimaryCategory = "78c34fc8-104a-4aca-9ea4-524d52996e57,97";
 
-	private static void SetText(Form form, string field, Dictionary<string, object> p, string key)
+	private static void SetText(TextBox box, Dictionary<string, object> p, string key)
 	{
-		if (Field(form, field) is Control control && p.TryGetValue(key, out var value) && value is string)
+		if (p.TryGetValue(key, out object v) && v is string s)
 		{
-			control.Text = (string)value;
+			box.Text = s;
 		}
 	}
 
-	private static void Fill(Form form, Dictionary<string, object> p)
+	// Fill does what the wizard did with the old component's answers.
+	private static void Fill(MainForm form, Dictionary<string, object> p)
 	{
-		SetText(form, "_tbManufacturer", p, "656a3bb3-ecc0-43fd-8477-4ae0404a96cd,8192");
-		SetText(form, "_tbModelName", p, "656a3bb3-ecc0-43fd-8477-4ae0404a96cd,8194");
-		SetText(form, "_tbModelNumber", p, "656a3bb3-ecc0-43fd-8477-4ae0404a96cd,8195");
-		SetText(form, "_tbDescription1", p, "78c34fc8-104a-4aca-9ea4-524d52996e57,81");
-		SetText(form, "_tbDescription2", p, "78c34fc8-104a-4aca-9ea4-524d52996e57,82");
-		if (Field(form, "_clbHardwareId") is CheckedListBox checkedListBox && p.TryGetValue("78c34fc8-104a-4aca-9ea4-524d52996e57,80", out var value) && value is string[])
+		SetText(form.Manufacturer, p, Manufacturer);
+		SetText(form.ModelName, p, ModelName);
+		SetText(form.ModelNumber, p, ModelNumber);
+		SetText(form.Description1, p, Description1);
+		SetText(form.Description2, p, Description2);
+		if (p.TryGetValue(Associations, out object v) && v is string[] assoc)
 		{
-			string[] array = (string[])value;
-			foreach (string text in array)
+			foreach (string a in assoc)
 			{
-				int num = text.IndexOf("HardwareId", StringComparison.Ordinal);
-				if (num != -1)
+				int i = a.IndexOf("HardwareId", StringComparison.Ordinal);
+				if (i < 0)
 				{
-					string text2 = text.Substring(num + "HardwareId".Length + 1).Replace('#', '\\');
-					if (!checkedListBox.Items.Contains(text2))
-					{
-						checkedListBox.Items.Add(text2);
-					}
+					continue;
+				}
+				string id = a.Substring(i + "HardwareId".Length + 1).Replace('#', '\\');
+				if (!form.HardwareId.Items.Contains(id))
+				{
+					form.HardwareId.Items.Add(id);
 				}
 			}
 		}
-		if (Field(form, "_clbModelId") is CheckedListBox checkedListBox2 && p.TryGetValue("80d81ea6-7473-4b0c-8216-efc11a2c4c8b,2", out value) && value is Guid guid)
+		if (p.TryGetValue(ModelId, out v) && v is Guid g && !form.ModelId.Items.Contains(g.ToString()))
 		{
-			string text3 = guid.ToString();
-			if (!checkedListBox2.Items.Contains(text3))
-			{
-				checkedListBox2.Items.Add(text3);
-			}
+			form.ModelId.Items.Add(g.ToString());
 		}
-		if (!p.TryGetValue("78c34fc8-104a-4aca-9ea4-524d52996e57,97", out value) || !(value is string))
+		if (p.TryGetValue(PrimaryCategory, out v) && v is string category)
+		{
+			SetCategory(form, category);
+		}
+	}
+
+	// SetCategory ticks the category in the tree (the wizard then lists it under Primary category), picks
+	// it there and opens the tree down to it.
+	private static void SetCategory(MainForm form, string category)
+	{
+		TreeNode node = FindNode(form.AvailableCategories.Nodes, category);
+		if (node == null)
 		{
 			return;
 		}
-		FieldInfo field = form.GetType().GetField("_strPrimaryCategory", BindingFlags.Instance | BindingFlags.NonPublic);
-		if (field != null)
+		node.Checked = true;
+		form.PrimaryCategory.Enabled = true;
+		int i = form.PrimaryCategory.Items.IndexOf(category);
+		form.PrimaryCategory.SelectedIndex = i >= 0 ? i : 0;
+		for (TreeNode n = node.Parent; n != null; n = n.Parent)
 		{
-			field.SetValue(form, value);
-		}
-		object obj = Field(form, "_categoriesPage");
-		if (obj != null)
-		{
-			MethodInfo method = obj.GetType().GetMethod("SetPrimatyCategory", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-			if (method != null)
-			{
-				method.Invoke(obj, new object[1] { value });
-			}
+			n.Expand();
 		}
 	}
 
-	private static void Report(Form form)
+	private static TreeNode FindNode(TreeNodeCollection nodes, string tag)
 	{
-		StringBuilder stringBuilder = new StringBuilder();
-		string[] array = new string[5] { "_tbManufacturer", "_tbModelName", "_tbModelNumber", "_tbDescription1", "_tbDescription2" };
-		foreach (string text in array)
+		foreach (TreeNode n in nodes)
 		{
-			Control control = Field(form, text) as Control;
-			stringBuilder.AppendLine(text + " = " + ((control != null) ? control.Text : "<missing>"));
-		}
-		string[] array2 = new string[2] { "_clbHardwareId", "_clbModelId" };
-		foreach (string text2 in array2)
-		{
-			CheckedListBox checkedListBox = Field(form, text2) as CheckedListBox;
-			stringBuilder.AppendLine(text2 + ":");
-			if (checkedListBox == null)
+			if (n.Tag != null && string.Equals(n.Tag.ToString(), tag, StringComparison.Ordinal))
 			{
-				continue;
+				return n;
 			}
-			foreach (object item in checkedListBox.Items)
+			TreeNode found = FindNode(n.Nodes, tag);
+			if (found != null)
 			{
-				stringBuilder.AppendLine("    " + item);
+				return found;
 			}
 		}
-		stringBuilder.AppendLine("_strPrimaryCategory = " + Field(form, "_strPrimaryCategory"));
-		RadioListBox(form, stringBuilder);
-		File.WriteAllText(Path.Combine(Path.GetTempPath(), "DeviceMetadataWizardFix-selftest.txt"), stringBuilder.ToString());
+		return null;
 	}
 
-	private static void RadioListBox(Form form, StringBuilder sb)
+	private static void Report(MainForm form)
 	{
-		ListBox listBox = Field(form, "_rlbPrimaryCategory") as ListBox;
-		if (listBox == null)
+		StringBuilder sb = new StringBuilder();
+		sb.AppendLine("Manufacturer = " + form.Manufacturer.Text);
+		sb.AppendLine("ModelName = " + form.ModelName.Text);
+		sb.AppendLine("ModelNumber = " + form.ModelNumber.Text);
+		sb.AppendLine("Description1 = " + form.Description1.Text);
+		sb.AppendLine("Description2 = " + form.Description2.Text);
+		sb.AppendLine("HardwareId:");
+		foreach (object item in form.HardwareId.Items)
 		{
-			FieldInfo[] fields = form.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic);
-			foreach (FieldInfo fieldInfo in fields)
-			{
-				if (fieldInfo.FieldType.Name == "RadioListBox")
-				{
-					listBox = fieldInfo.GetValue(form) as ListBox;
-				}
-			}
+			sb.AppendLine("    " + item);
 		}
-		if (listBox != null)
+		sb.AppendLine("ModelId:");
+		foreach (object item in form.ModelId.Items)
 		{
-			sb.AppendLine("Primary category list: " + listBox.Items.Count + " item(s), selected = " + listBox.SelectedItem);
+			sb.AppendLine("    " + item);
 		}
+		sb.AppendLine("Primary category list: " + form.PrimaryCategory.Items.Count + " item(s), selected = " + form.PrimaryCategory.SelectedItem);
+		File.WriteAllText(Path.Combine(Path.GetTempPath(), "DeviceMetadataWizardFix-selftest.txt"), sb.ToString());
 	}
 }
